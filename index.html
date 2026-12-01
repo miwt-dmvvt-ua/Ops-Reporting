@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Ops-Reporting — Оперативний портал морської безпеки (КП МПРС та ДП АМПУ)">
+<meta name="description" content="Ops-Reporting — Система оперативної звітності морського та внутрішнього водного транспорту">
 <meta name="theme-color" content="#0c2340">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("ps_theme")||"brand"}catch(e){document.documentElement.dataset.theme="brand"}</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚓</text></svg>">
@@ -101,7 +101,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
         <span>●</span> Ops-Reporting · Аналітичний центр
       </div>
       <h1 id="heroTitle" class="text-xl sm:text-2xl lg:text-3xl font-extrabold leading-tight">Оперативний облік звітів від ДП</h1>
-      <p id="heroSub" class="text-sky-100/90 text-xs sm:text-sm max-w-2xl">Розпізнавання PDF-звітів, моніторинг судноплавних каналів, енергозабезпечення портів та пошуково-рятувальної готовності ДМРКЦ / ГМЗЛБ.</p>
+      <p id="heroSub" class="text-sky-100/90 text-xs sm:text-sm max-w-2xl">Розпізнавання PDF і Word-звітів, моніторинг судноплавних каналів, енергозабезпечення портів та пошуково-рятувальної готовності ДМРКЦ / ГМЗЛБ.</p>
     </div>
     <div id="heroKpis" class="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
   </div>
@@ -377,7 +377,6 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     var reps = (db.reports || []).slice().sort(function(a,b){ return (normDateStr(a.reportDate)+(a.reportTime||"")).localeCompare(normDateStr(b.reportDate)+(b.reportTime||"")); });
     var thS = 'border:1pt solid #0c2340;background:#0c2340;color:#fff;padding:4.5pt 6pt;font-size:9.5pt;text-align:left';
     var tdS = 'border:1pt solid #cbd5e1;padding:4pt 6pt;font-size:9.5pt;vertical-align:top';
-    // Кожен графік з нового рядка (17 x 6.07 см) — ніколи не наповзає і не виходить за поля A4
     var imgTag = function(src){ return '<div style="margin:6pt 0 10pt 0;page-break-inside:avoid"><img src="'+src+'" width="640" height="228" style="width:17cm;height:6.07cm;display:block;border:1pt solid #cbd5e1"/></div>'; };
     var minHdr = function(title, sub){
       return '<table style="width:100%;border-collapse:collapse;margin-bottom:10pt;border-bottom:3pt solid #c59b27">' +
@@ -504,6 +503,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
 
     dlFile("Ops-Reporting_Executive_" + (mode==="date"?targetDate:(dateFrom+"_"+dateTo)) + ".doc", "\uFEFF"+doc, "application/msword;charset=utf-8");
   }
+
   function exportZip1(){
     var s = null; try{ s = JSON.parse(sessionStorage.getItem(SESS_KEY)); }catch(e){}
     if(!s || s.role !== "admin" || !window.JSZip) return;
@@ -549,7 +549,6 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
       .trim();
     var isMprs = /МПРС|ДМРКЦ|сигналів лиха/i.test(clean);
 
-    // Шукаємо "Станом на" виключно в перших 350 символах шапки (щоб не взяти "12:00 28.11" з блоку Південного)
     var headSlice = clean.slice(0, 380);
     var statusM = headSlice.match(/станом\s+на[:\s]+(\d{1,2}:\d{2})\s+(\d{2}\.\d{2}\.\d{4})/i);
     var perM = headSlice.match(/з\s+(\d{1,2}:\d{2}\s+\d{2}\.\d{2}\.\d{4})\s+до\s+(\d{1,2}:\d{2}\s+\d{2}\.\d{2}\.\d{4})/i);
@@ -799,7 +798,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     var _repFrom = React.useState("2026-11-01"), repFrom = _repFrom[0], setRepFrom = _repFrom[1];
     var _repTo = React.useState("2026-12-31"), repTo = _repTo[0], setRepTo = _repTo[1];
     var _repEnt = React.useState("all"), repEnt = _repEnt[0], setRepEnt = _repEnt[1];
-    
+
     var _pass = React.useState(""), pass = _pass[0], setPass = _pass[1];
     var _mode = React.useState("enterprise"), mode = _mode[0], setMode = _mode[1];
     var _entCode = React.useState(db.enterprises[0]?.code || "MPRS"), entCode = _entCode[0], setEntCode = _entCode[1];
@@ -812,7 +811,6 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     var _editSchemaEntId = React.useState(null), editSchemaEntId = _editSchemaEntId[0], setEditSchemaEntId = _editSchemaEntId[1];
     var _schemaDraft = React.useState([]), schemaDraft = _schemaDraft[0], setSchemaDraft = _schemaDraft[1];
 
-    // Редагування або створення звіту вручну
     var _editingRepId = React.useState(null), editingRepId = _editingRepId[0], setEditingRepId = _editingRepId[1];
     var _manual = React.useState({type:"mprs_daily",enterpriseId:"",date:new Date().toISOString().slice(0,10),time:"08:00",periodStart:"",periodEnd:"",dispatcher:"ДМРКЦ КП «МПРС»",title:"",notes:"",unitsOnDuty:4,unitsTotal:7}), manual = _manual[0], setManual = _manual[1];
     var _manualInds = React.useState(function(){ return MPRS_DEFS.map(function(d){ return {indicatorOrder:d[0],indicatorCode:d[1],indicatorName:d[2],dailyCount:0,ytdCount:0,hasAppendix:d[3]}; }); }), manualInds = _manualInds[0], setManualInds = _manualInds[1];
@@ -1006,7 +1004,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
       return h("div",{id:"tabPanel",className:"max-w-md mx-auto card overflow-hidden my-6"},
         h("div",{className:"bg-[#0c2340] text-white px-6 py-4 border-b-2 border-[#c59b27] flex justify-between items-center"},
           h("h2",{className:"text-base font-bold"}, "Вхід у Ops-Reporting"),
-          h("span",{className:"text-[11px] font-mono text-[#f3d06b]"}, "⚓ v3.5")
+          h("span",{className:"text-[11px] font-mono text-[#f3d06b]"}, "⚓ v3.6")
         ),
         h("div",{className:"p-6 space-y-4"},
           h("div",{className:"text-[11px] font-mono text-slate-500"}, syncStatus),
@@ -1075,16 +1073,34 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
 
     var handleFiles = async function(files){
       if(!files || !files.length) return;
-      if(!window.pdfjsLib){ setPdfMsg("PDF.js недоступний офлайн — скористайтесь ручним вводом."); return; }
       var ok=0, errs=[];
       for(var fIdx=0; fIdx<files.length; fIdx++){
         var file = files[fIdx];
         try{
           setPdfMsg("Обробка " + (fIdx+1) + "/" + files.length + ": " + file.name + "...");
-          var buf = await file.arrayBuffer();
-          var pdf = await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
           var text = "";
-          for(var i=1;i<=pdf.numPages;i++){ var p=await pdf.getPage(i), tc=await p.getTextContent(); text+=tc.items.map(function(it){return it.str;}).join(" ")+"\n"; }
+          if(/\.docx$/i.test(file.name)){
+            if(!window.JSZip) throw new Error("JSZip недоступний");
+            var zipDoc = await JSZip.loadAsync(await file.arrayBuffer());
+            var docXmlFile = zipDoc.file("word/document.xml");
+            if(!docXmlFile) throw new Error("Файл word/document.xml не знайдено");
+            var xmlStr = await docXmlFile.async("string");
+            var xmlDoc = new DOMParser().parseFromString(xmlStr, "application/xml");
+            var paras = xmlDoc.getElementsByTagName("w:p");
+            var parts = [];
+            for(var pIdx=0; pIdx<paras.length; pIdx++){
+              var ts = paras[pIdx].getElementsByTagName("w:t");
+              var line = "";
+              for(var k=0; k<ts.length; k++) line += ts[k].textContent;
+              if(line.trim()) parts.push(line.trim());
+            }
+            text = parts.join(" ");
+          } else {
+            if(!window.pdfjsLib) throw new Error("PDF.js недоступний офлайн");
+            var buf = await file.arrayBuffer();
+            var pdf = await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
+            for(var i=1;i<=pdf.numPages;i++){ var p=await pdf.getPage(i), tc=await p.getTextContent(); text+=tc.items.map(function(it){return it.str;}).join(" ")+"\n"; }
+          }
           var parsed = parsePdfText(text, file.name);
           var entId = sess.role==="admin" ? (parsed.reportType==="mprs_daily" ? 1 : 2) : sess.enterpriseId;
           var ent = db.enterprises.find(function(e){return e.id===entId;}) || db.enterprises[0];
@@ -1165,7 +1181,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     var navTabs = [
       ["overview","📊 Огляд та аналітика"],
       ["reports","📑 Реєстр звітів ("+scopedReports.length+")"],
-      ["upload", editingRepId ? "✏️ Коригування звіту" : "📥 Подати звіт (PDF / Вручну)"]
+      ["upload", editingRepId ? "✏️ Коригування звіту" : "📥 Подати звіт (PDF / DOCX / Вручну)"]
     ].concat(viewProfile!=="mprs" && viewProfile!=="custom" ? [["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"]] : [])
      .concat(sess.role==="admin" ? [["admin","🛡 Адміністрування"]] : []);
 
@@ -1658,12 +1674,12 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
 
       tab==="upload" && h("div",{className:"grid lg:grid-cols-12 gap-6 items-start"},
         !editingRepId && h("div",{className:"lg:col-span-4 card p-6 space-y-4"},
-          h("h3",{className:"text-sm font-bold text-[#0c2340]"},"Пакетне завантаження PDF-звітів"),
+          h("h3",{className:"text-sm font-bold text-[#0c2340]"},"Пакетне завантаження PDF / Word (.docx)"),
           h("label",{onDragOver:function(e){e.preventDefault();},onDrop:function(e){e.preventDefault();handleFiles(e.dataTransfer.files);},className:"block border-2 border-dashed border-slate-300 hover:border-[#0c2340] rounded-xl p-8 text-center cursor-pointer bg-slate-50/70"},
             h("div",{className:"text-2xl mb-2"},"📄"),
-            h("div",{className:"text-xs font-bold text-[#0c2340]"},"Перетягніть один або кілька PDF сюди або натисніть"),
-            h("div",{className:"text-[11px] text-slate-500 mt-1"},"Точний парсинг таблиць МПРС + 2-ї сторінки Додатку та бюлетенів АМПУ"),
-            h("input",{type:"file",multiple:true,accept:".pdf,application/pdf",onChange:function(e){handleFiles(e.target.files);},className:"hidden"})
+            h("div",{className:"text-xs font-bold text-[#0c2340]"},"Перетягніть PDF або Word (.docx) сюди чи натисніть"),
+            h("div",{className:"text-[11px] text-slate-500 mt-1"},"Автоматичний парсинг МПРС (+ Додаток) та АМПУ із записом у Supabase"),
+            h("input",{type:"file",multiple:true,accept:".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document",onChange:function(e){handleFiles(e.target.files);},className:"hidden"})
           ),
           pdfMsg && h("div",{className:"p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800"}, pdfMsg)
         ),
@@ -1888,7 +1904,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
         h("div",{className:"card p-5 space-y-4 border-l-4 border-[#c59b27]"},
           h("div",null,
             h("h3",{className:"text-sm font-bold text-[#0c2340]"},"📊 Звіти керівництву у Word (.doc) з графіками та таблицями"),
-            h("p",{className:"text-xs text-slate-500"},"Альбомний формат A4 у стилі Міністерства · Графіки (PNG) та таблиці · Нумерація сторінок знизу з 2-ї сторінки.")
+            h("p",{className:"text-xs text-slate-500"},"Альбомний формат A4 у стилі Міністерства · Кожен графік з нового рядка · Нумерація сторінок знизу з 2-ї сторінки.")
           ),
           h("div",{className:"grid lg:grid-cols-2 gap-4 text-xs"},
             h("div",{className:"p-3.5 rounded-xl border bg-slate-50/70 space-y-2"},
@@ -1896,7 +1912,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
                 h("div",{className:"font-bold text-[#0c2340]"},"На окрему дату:"),
                 h("div",{className:"flex items-center gap-2"},
                   h("input",{type:"date",value:repDate,onChange:function(e){setRepDate(e.target.value);},className:"px-2.5 py-1.5 border rounded-lg"}),
-                  h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"date",repDate,repFrom,repTo);},className:"px-3.5 py-1.5 rounded-lg bg-[#0284c7] text-white font-bold hover:brightness-110"},"📝 Довідка за дату (.doc)")
+                  h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"date",repDate,repFrom,repTo,"all");},className:"px-3.5 py-1.5 rounded-lg bg-[#0284c7] text-white font-bold hover:brightness-110"},"📝 Довідка за дату (.doc)")
                 )
               ),
               h("div",{className:"text-[11px] font-mono text-slate-500"},
@@ -1904,7 +1920,6 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
                 " · АМПУ " + (findRepForDate(db.reports,"ampu_bulletin",repDate)?"✓":"✗")
               )
             ),
-
             h("div",{className:"p-3.5 rounded-xl border bg-slate-50/70 space-y-2"},
               h("div",{className:"font-bold text-[#0c2340]"},"Загальний за період (за підприємством або всі):"),
               h("div",{className:"flex flex-wrap items-center gap-2"},
@@ -1917,6 +1932,8 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
                 h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"period",repDate,repFrom,repTo,repEnt);},className:"px-3.5 py-1.5 rounded-lg bg-[#0c2340] text-white font-bold hover:bg-[#12355b]"},"📑 Загальний звіт (.doc)")
               )
             )
+          )
+        ),
 
         h("div",{className:"card p-5 flex flex-wrap items-center justify-between gap-4"},
           h("div",null,
