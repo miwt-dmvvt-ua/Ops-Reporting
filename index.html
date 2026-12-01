@@ -60,6 +60,8 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
 @keyframes pulseRing{0%{r:7;opacity:.85}100%{r:17;opacity:0}}.pulse-ring{animation:pulseRing 1.8s ease-out infinite}
 @keyframes gisPulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.1);opacity:0}}.gis-pulse{width:22px;height:22px;border-radius:50%;border:2.5px solid #dc2626;background:rgba(220,38,38,.25);animation:gisPulse 1.6s ease-out infinite}
 .port-lbl{background:rgba(255,255,255,.92);border:1px solid #cbd5e1;color:#0f172a;font-weight:700;font-size:10px;padding:1px 5px;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.15);white-space:nowrap}.port-lbl::before{display:none}
+.canal-lbl{background:rgba(255,255,255,.9);border:1px solid #94a3b8;font-weight:700;font-size:9.5px;padding:1px 5px;border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.15)}.canal-lbl::before{display:none}
+[data-theme=dark] .leaflet-tile-pane{filter:invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -375,47 +377,56 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
 
   var h = React.createElement;
 
-  function LeafletMaritimeMap(props){
-    var boxRef=React.useRef(null), mapRef=React.useRef(null), layerRef=React.useRef(null), tileRef=React.useRef(null);
+function LeafletMaritimeMap(props){
+    var boxRef=React.useRef(null), mapRef=React.useRef(null), layerRef=React.useRef(null);
     React.useEffect(function(){
       if(!window.L||!boxRef.current||mapRef.current)return;
       var m=L.map(boxRef.current,{zoomControl:true,scrollWheelZoom:false}).setView([45.95,30.25],7);
-      L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{opacity:0.78,attribution:"OpenSeaMap"}).addTo(m);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",{attribution:"Esri World Topo"}).addTo(m);
+      L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{opacity:0.85,attribution:"OpenSeaMap"}).addTo(m);
+      L.control.scale({imperial:false}).addTo(m);
       layerRef.current=L.layerGroup().addTo(m); mapRef.current=m;
       setTimeout(function(){m.invalidateSize();},180);
       return function(){m.remove();mapRef.current=null;};
     },[]);
     React.useEffect(function(){
       var m=mapRef.current, lg=layerRef.current; if(!m||!lg||!window.L)return;
-      if(tileRef.current) m.removeLayer(tileRef.current);
-      var isDark=document.documentElement.dataset.theme==="dark";
-      tileRef.current=L.tileLayer(isDark?"https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png":"https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{attribution:"&copy; OpenStreetMap &copy; CARTO"}).addTo(m);
-      tileRef.current.bringToBack(); lg.clearLayers();
+      lg.clearLayers();
       var ampu=props.ampu, portMap={}; (ampu?.portStatuses||[]).forEach(function(p){portMap[p.portName]=p;});
       var findC=function(part){return(ampu?.canalStatuses||[]).find(function(x){return x.canalName.indexOf(part)>=0;})||null;};
       [
-        {canal:findC("Суліна"),pts:[[45.337,28.818],[45.215,28.900],[45.156,29.660],[45.145,29.760]],openCol:"#16a34a",closeCol:"#d97706"},
-        {canal:findC("Бистре"),pts:[[45.457,29.596],[45.385,29.685],[45.340,29.780],[45.290,29.860]],openCol:"#16a34a",closeCol:"#dc2626"},
-        {canal:findC("коридор"),pts:[[46.605,31.026],[46.440,30.930],[46.220,30.860],[45.820,30.580],[45.380,30.320],[44.880,29.880]],openCol:"#0284c7",closeCol:"#dc2626",extra:[[46.489,30.748],[46.440,30.930]]},
+        {canal:findC("Суліна"),lbl:"Канал Суліна",pts:[[45.337,28.818],[45.215,28.900],[45.156,29.660],[45.145,29.780]],openCol:"#16a34a",closeCol:"#d97706",lPos:[45.14,29.32]},
+        {canal:findC("Бистре"),lbl:"Бистре",pts:[[45.457,29.596],[45.385,29.685],[45.340,29.780],[45.290,29.880]],openCol:"#16a34a",closeCol:"#dc2626",lPos:[45.36,29.82]},
+        {canal:findC("коридор"),lbl:"Український морський коридор ↙",pts:[[46.605,31.026],[46.440,30.930],[46.220,30.860],[45.820,30.580],[45.380,30.320],[44.880,29.880]],openCol:"#0284c7",closeCol:"#dc2626",extra:[[46.489,30.748],[46.440,30.930]],lPos:[45.80,30.60]},
         {canal:findC("коридор"),pts:[[46.318,30.654],[46.300,30.820],[46.440,30.930]],openCol:"#0284c7",closeCol:"#dc2626"},
-        {canal:findC("Бузько"),pts:[[46.942,31.988],[46.842,31.958],[46.630,31.880],[46.595,31.540],[46.460,31.380]],openCol:"#16a34a",closeCol:"#dc2626"},
+        {canal:findC("Бузько"),lbl:"БДЛК / ХМК",pts:[[46.942,31.988],[46.842,31.958],[46.630,31.880],[46.595,31.540],[46.460,31.380]],openCol:"#16a34a",closeCol:"#dc2626",lPos:[46.60,31.68]},
         {canal:findC("Херсон"),pts:[[46.625,32.615],[46.550,32.280],[46.595,31.780],[46.595,31.540]],openCol:"#16a34a",closeCol:"#dc2626"}
       ].forEach(function(rt){
         var isOp=rt.canal?rt.canal.isOpen:false, col=isOp?rt.openCol:rt.closeCol, isSel=props.selCanal&&rt.canal&&props.selCanal.canalName===rt.canal.canalName;
-        var pl=L.polyline(rt.pts,{color:col,weight:isSel?6:3.5,dashArray:isOp?"8 6":"5 6",opacity:0.92}).addTo(lg);
-        if(rt.extra) L.polyline(rt.extra,{color:col,weight:isSel?5:3,dashArray:isOp?"8 6":"5 6",opacity:0.85}).addTo(lg);
-        if(rt.canal){pl.bindTooltip("<b>"+rt.canal.canalName+"</b>: "+rt.canal.statusText,{sticky:true});pl.on("click",function(){props.onSelectCanal(rt.canal);});}
+        L.polyline(rt.pts,{color:"#ffffff",weight:isSel?8:6,opacity:0.75}).addTo(lg);
+        var pl=L.polyline(rt.pts,{color:col,weight:isSel?5:3.5,dashArray:isOp?"8 6":"5 5",opacity:0.95}).addTo(lg);
+        if(rt.extra){L.polyline(rt.extra,{color:"#fff",weight:5,opacity:0.7}).addTo(lg);L.polyline(rt.extra,{color:col,weight:isSel?4.5:3,dashArray:isOp?"8 6":"5 5"}).addTo(lg);}
+        if(rt.canal){
+          pl.bindTooltip("<b>"+rt.canal.canalName+"</b>: "+rt.canal.statusText,{sticky:true});
+          pl.on("click",function(){props.onSelectCanal(rt.canal);});
+          if(rt.lbl&&rt.lPos){
+            var lm=L.circleMarker(rt.lPos,{radius:1,opacity:0,fillOpacity:0}).addTo(lg);
+            lm.bindTooltip('<span style="color:'+col+'">'+rt.lbl+'</span>',{permanent:true,direction:"center",className:"canal-lbl"});
+            lm.on("click",function(){props.onSelectCanal(rt.canal);});
+          }
+        }
       });
       L.circleMarker([45.255,30.204],{radius:4,color:"#0f172a",weight:1.5,fillColor:"#f8fafc",fillOpacity:1}).bindTooltip("о. Зміїний").addTo(lg);
+      var dirs={"Морський порт Білгород-Дністровський":"left","Морський порт Чорноморськ":"left","Морський порт Одеса":"left","Морський порт Миколаїв":"top","СМП «Ольвія»":"right"};
       PORT_NODES.forEach(function(node){
         var st=portMap[node.name], col=st?.hasIncident?"#dc2626":(st?.powerStatus==="restricted"?"#d97706":(st?.powerStatus==="restored"?"#0284c7":"#16a34a")), isSel=!props.selCanal&&props.selPort===node.name;
         if(st?.hasIncident) L.marker([node.lat,node.lng],{icon:L.divIcon({className:"",html:'<div class="gis-pulse"></div>',iconSize:[22,22],iconAnchor:[11,11]}),interactive:false}).addTo(lg);
         var cm=L.circleMarker([node.lat,node.lng],{radius:isSel?9:7,color:isSel?"#0284c7":"#0f172a",weight:isSel?3:2,fillColor:col,fillOpacity:0.95}).addTo(lg);
-        cm.bindTooltip(node.label,{permanent:true,direction:(node.ta==="start"?"right":(node.ta==="end"?"left":"top")),offset:[0,-4],className:"port-lbl"});
+        cm.bindTooltip(node.label,{permanent:true,direction:dirs[node.name]||"top",offset:[0,-4],className:"port-lbl"});
         cm.on("click",function(){props.onSelectPort(node.name);});
       });
     },[props.ampu,props.selPort,props.selCanal]);
-    return h("div",{ref:boxRef,style:{height:"345px",width:"100%",borderRadius:"12px",zIndex:1}});
+    return h("div",{ref:boxRef,style:{height:"370px",width:"100%",borderRadius:"12px",zIndex:1}});
   }
 
   function ChartTooltip(props){
