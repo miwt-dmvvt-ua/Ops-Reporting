@@ -347,89 +347,125 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     return c.toDataURL("image/png");
   }
 
-  // Зведена керівна доповідь у Word (.doc): режим "date" (окрема дата) або "period" (загальний за період)
-  function exportExecutiveWord(db, mode, targetDate, dateFrom, dateTo){
-    var reps = (db.reports || []).slice().sort(function(a,b){ return (a.reportDate+a.reportTime).localeCompare(b.reportDate+b.reportTime); });
-    var thS = 'border:1pt solid #0c2340;background:#0c2340;color:#fff;padding:5pt;font-size:10pt;text-align:left';
-    var tdS = 'border:1pt solid #cbd5e1;padding:4.5pt 6pt;font-size:10pt';
-    var hdr = '<div style="border-bottom:2.5pt solid #c59b27;padding-bottom:8pt;margin-bottom:12pt">' +
-      '<div style="font-size:10pt;color:#475569;text-transform:uppercase;font-weight:bold">Міністерство з відновлення, інфраструктури та транспорту України · Департамент морського та внутрішнього водного транспорту</div>';
-    var html = "";
+function normDateStr(v){
+    if(!v) return "";
+    var s = String(v).trim();
+    var m = s.match(/(\d{2})\.(\d{2})\.(\d{4})/);
+    if(m) return m[3]+"-"+m[2]+"-"+m[1];
+    return s.slice(0,10);
+  }
 
+  function findRepForDate(reps, type, targetDate){
+    var dmy = targetDate.split("-").reverse().join(".");
+    var exact = reps.filter(function(r){ return r.reportType===type && normDateStr(r.reportDate)===targetDate; });
+    if(exact.length) return exact[exact.length-1];
+    if(type==="ampu_bulletin"){
+      var byPeriod = reps.filter(function(r){ return r.reportType===type && r.periodStart && r.periodStart.indexOf(dmy)===0; });
+      if(byPeriod.length) return byPeriod[byPeriod.length-1];
+    }
+    return null;
+  }
+
+  // Керівний звіт у Word (.doc): альбомний A4, стиль Міністерства, графіки по 2 в ряд, нумерація знизу з 2-ї сторінки
+  function exportExecutiveWord(db, mode, targetDate, dateFrom, dateTo){
+    var reps = (db.reports || []).slice().sort(function(a,b){ return (normDateStr(a.reportDate)+(a.reportTime||"")).localeCompare(normDateStr(b.reportDate)+(b.reportTime||"")); });
+    var thS = 'border:1pt solid #0c2340;background:#0c2340;color:#fff;padding:4.5pt 6pt;font-size:9.5pt;text-align:left';
+    var tdS = 'border:1pt solid #cbd5e1;padding:4pt 6pt;font-size:9.5pt;vertical-align:top';
+    // В альбомному A4 ширина робочої області = 26.9 см, тому 2 графіки по 12.8 см ідеально стають у ряд
+    var imgTag = function(src){ return '<img src="'+src+'" width="484" height="173" style="width:12.8cm;height:4.57cm;display:block;border:1pt solid #cbd5e1"/>'; };
+    var minHdr = function(title, sub){
+      return '<table style="width:100%;border-collapse:collapse;margin-bottom:10pt;border-bottom:3pt solid #c59b27">' +
+        '<tr><td style="background:#0c2340;color:#fff;padding:9pt 14pt">' +
+        '<div style="font-size:8.5pt;color:#f3d06b;text-transform:uppercase;letter-spacing:0.4pt;font-weight:bold">Міністерство з відновлення, інфраструктури та транспорту України · Департамент морського та внутрішнього водного транспорту</div>' +
+        '<div style="font-size:15pt;font-weight:bold;margin-top:3pt">' + title + '</div>' +
+        '<div style="font-size:9.5pt;color:#cbd5e1;margin-top:2pt">' + sub + '</div>' +
+        '</td></tr></table>';
+    };
+
+    var html = "";
     if(mode === "date"){
       var dmy = targetDate.split("-").reverse().join(".");
-      var mprs = reps.filter(function(r){return r.reportType==="mprs_daily" && r.reportDate===targetDate;}).pop();
-      var ampu = reps.filter(function(r){return r.reportType==="ampu_bulletin" && r.reportDate===targetDate;}).pop();
+      var mprs = findRepForDate(reps, "mprs_daily", targetDate);
+      var ampu = findRepForDate(reps, "ampu_bulletin", targetDate);
       var incs = ampu?.securityIncidents || [];
       var normP = (ampu?.portStatuses||[]).filter(function(p){return p.powerStatus==="normal"||p.powerStatus==="restored"}).length;
       var restP = (ampu?.portStatuses||[]).filter(function(p){return p.powerStatus==="restored"}).length;
       var rstrP = (ampu?.portStatuses||[]).filter(function(p){return p.powerStatus==="restricted"}).length;
       var openC = (ampu?.canalStatuses||[]).filter(function(c){return c.isOpen}).length;
       var val = function(c){ return (mprs?.mprsIndicators||[]).find(function(i){return i.indicatorCode===c})?.ytdCount||0; };
-      var pChart = makeChartPng("Стан енергозабезпечення портів на " + dmy, ["Штатно","Відновлено","Обмеження"], [Math.max(0,normP-restP), restP, rstrP], "donut", ["#16a34a","#0284c7","#d97706"]);
-      var mChart = makeChartPng("Ключові показники КП «МПРС» (з поч. року)", ["Прохід суден","Safety","Авіація SAR","Врятовано","Сигн. лиха"], [val("war_zone_escort"),val("safety_calls"),val("aviation_sar"),val("persons_rescued"),val("distress_signals")], "bar", "#0c2340");
 
-      html = hdr + '<h1 style="margin:6pt 0 2pt 0;font-size:16pt;color:#0c2340">ОПЕРАТИВНА ДОВІДКА КЕРІВНИЦТВУ за ' + dmy + '</h1>' +
-        '<div style="font-size:10pt;color:#64748b">Сформовано в системі Ops-Reporting · Станом на ' + new Date().toLocaleString("uk-UA") + '</div></div>' +
-        '<table style="width:100%;border-collapse:collapse;margin-bottom:12pt;text-align:center"><tr>' +
-        '<td style="border:1pt solid #0c2340;padding:8pt;background:#f8fafc"><div style="font-size:9pt;color:#475569">ПРОХІД СУДЕН (РІК)</div><b style="font-size:15pt;color:#0c2340">' + val("war_zone_escort") + '</b></td>' +
-        '<td style="border:1pt solid #0c2340;padding:8pt;background:#f8fafc"><div style="font-size:9pt;color:#475569">ВРЯТОВАНО ОСІБ</div><b style="font-size:15pt;color:#b45309">' + val("persons_rescued") + '</b></td>' +
-        '<td style="border:1pt solid #0c2340;padding:8pt;background:#f8fafc"><div style="font-size:9pt;color:#475569">SAFETY (РІК)</div><b style="font-size:15pt;color:#0c2340">' + val("safety_calls") + '</b></td>' +
-        '<td style="border:1pt solid #0c2340;padding:8pt;background:#f8fafc"><div style="font-size:9pt;color:#475569">ПОРТИ / КАНАЛИ</div><b style="font-size:15pt;color:#15803d">' + normP + '/9 · ' + openC + '/5</b></td>' +
+      var pChart = makeChartPng("Енергостан портів на " + dmy, ["Штатно","Відновлено","Обмеження"], [Math.max(0,normP-restP), restP, rstrP], "donut", ["#16a34a","#0284c7","#d97706"]);
+      var mChart = makeChartPng("КП «МПРС»: показники з початку року", ["Прохід суден","Safety","Авіація SAR","Врятовано","Сигн. лиха"], [val("war_zone_escort"),val("safety_calls"),val("aviation_sar"),val("persons_rescued"),val("distress_signals")], "bar", "#0c2340");
+
+      html = minHdr("ОПЕРАТИВНА ДОВІДКА КЕРІВНИЦТВУ за " + dmy, "Система Ops-Reporting · Сформовано: " + new Date().toLocaleString("uk-UA")) +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:10pt;text-align:center"><tr>' +
+        '<td style="border:1pt solid #0c2340;padding:6pt;background:#f8fafc;width:25%"><div style="font-size:8.5pt;color:#475569">ПРОХІД СУДЕН (РІК)</div><b style="font-size:14pt;color:#0c2340">' + val("war_zone_escort") + '</b></td>' +
+        '<td style="border:1pt solid #0c2340;padding:6pt;background:#f8fafc;width:25%"><div style="font-size:8.5pt;color:#475569">ВРЯТОВАНО ОСІБ</div><b style="font-size:14pt;color:#b45309">' + val("persons_rescued") + '</b></td>' +
+        '<td style="border:1pt solid #0c2340;padding:6pt;background:#f8fafc;width:25%"><div style="font-size:8.5pt;color:#475569">SAFETY (РІК)</div><b style="font-size:14pt;color:#0c2340">' + val("safety_calls") + '</b></td>' +
+        '<td style="border:1pt solid #0c2340;padding:6pt;background:#f8fafc;width:25%"><div style="font-size:8.5pt;color:#475569">ПОРТИ / КАНАЛИ</div><b style="font-size:14pt;color:#15803d">' + normP + '/9 · ' + openC + '/5</b></td>' +
         '</tr></table>' +
-        '<h3 style="color:#0c2340;margin:10pt 0 4pt 0">1. Стан морських портів та каналів (ДП «АМПУ»)</h3>' +
-        (ampu ? ('<p style="margin:4pt 0"><img src="'+pChart+'" width="580" height="207" style="width:100%;max-width:580px"/></p>' +
-        '<table style="width:100%;border-collapse:collapse;margin-bottom:8pt"><tr><th style="'+thS+'">Канал</th><th style="'+thS+'">Статус</th><th style="'+thS+'">Примітка</th></tr>' +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:10pt"><tr><td style="width:50%;padding-right:5pt">' + imgTag(pChart) + '</td><td style="width:50%;padding-left:5pt">' + imgTag(mChart) + '</td></tr></table>' +
+        '<h3 style="color:#0c2340;margin:6pt 0 4pt 0;font-size:11pt">1. Стан судноплавних каналів та морських портів (ДП «АМПУ»)</h3>' +
+        (ampu ? ('<p style="font-size:9pt;color:#475569;margin:0 0 4pt 0">Джерело: <b>' + escHtml(ampu.title) + '</b></p>' +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:8pt"><tr><th style="'+thS+'">Канал</th><th style="'+thS+';width:18%">Статус</th><th style="'+thS+'">Підстава / Примітка</th></tr>' +
         (ampu.canalStatuses||[]).map(function(c){return '<tr><td style="'+tdS+'"><b>'+escHtml(c.canalName)+'</b></td><td style="'+tdS+';color:'+(c.isOpen?'#15803d':'#b91c1c')+'"><b>'+escHtml(c.statusText)+'</b></td><td style="'+tdS+'">'+escHtml(c.reason)+'</td></tr>';}).join("") + '</table>' +
-        '<table style="width:100%;border-collapse:collapse;margin-bottom:10pt"><tr><th style="'+thS+'">Морський порт</th><th style="'+thS+'">Режим</th><th style="'+thS+'">Енергопостачання</th><th style="'+thS+'">АП та НС</th></tr>' +
-        (ampu.portStatuses||[]).map(function(p){return '<tr><td style="'+tdS+'"><b>'+escHtml(p.portName)+'</b></td><td style="'+tdS+'">'+escHtml(p.operationalMode)+'</td><td style="'+tdS+'">'+escHtml(p.powerDetails)+'</td><td style="'+tdS+'">'+escHtml(p.incidentsSummary)+'</td></tr>';}).join("") + '</table>') : '<p>Бюлетень ДП «АМПУ» на дату ' + dmy + ' відсутній.</p>') +
-        (incs.length ? '<h3 style="color:#b91c1c;margin:8pt 0 4pt 0">Інциденти та обмеження за дату</h3><ul>' + incs.map(function(x){return '<li><b>'+escHtml(x.portOrArea)+'</b> ('+escHtml(x.incidentTime)+'): '+escHtml(x.description)+' — <i>'+escHtml(x.resolution)+'</i></li>';}).join("") + '</ul>' : '') +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:8pt"><tr><th style="'+thS+';width:22%">Морський порт</th><th style="'+thS+';width:14%">Режим</th><th style="'+thS+';width:34%">Енергозабезпечення</th><th style="'+thS+';width:30%">АП та НС</th></tr>' +
+        (ampu.portStatuses||[]).map(function(p,idx){return '<tr style="'+(idx%2?'background:#f8fafc':'')+'"><td style="'+tdS+'"><b>'+escHtml(p.portName)+'</b></td><td style="'+tdS+'">'+escHtml(p.operationalMode)+'</td><td style="'+tdS+'">'+escHtml(p.powerDetails)+'</td><td style="'+tdS+'">'+escHtml(p.incidentsSummary)+'</td></tr>';}).join("") + '</table>') : '<p>Бюлетень ДП «АМПУ» за дату ' + dmy + ' відсутній.</p>') +
+        (incs.length ? '<h3 style="color:#b91c1c;margin:6pt 0 4pt 0;font-size:10.5pt">Зафіксовані інциденти та обмеження</h3><ul>' + incs.map(function(x){return '<li style="font-size:9.5pt"><b>'+escHtml(x.portOrArea)+'</b> ('+escHtml(x.incidentTime)+'): '+escHtml(x.description)+' — <i>'+escHtml(x.resolution)+'</i></li>';}).join("") + '</ul>' : '') +
         '<br clear="all" style="page-break-before:always"/>' +
-        '<h3 style="color:#0c2340;margin:0 0 6pt 0">2. Пошуково-рятувальна діяльність (КП «МПРС»)</h3>' +
-        (mprs ? ('<p style="margin:4pt 0"><img src="'+mChart+'" width="580" height="207" style="width:100%;max-width:580px"/></p>' +
-        '<table style="width:100%;border-collapse:collapse"><tr><th style="'+thS+'">Напрямок діяльності</th><th style="'+thS+';text-align:right">За добу</th><th style="'+thS+';text-align:right">З поч. року</th></tr>' +
-        (mprs.mprsIndicators||[]).map(function(i){return '<tr><td style="'+tdS+'">'+escHtml(i.indicatorName)+'</td><td style="'+tdS+';text-align:right;background:#e2efda"><b>'+i.dailyCount+'</b></td><td style="'+tdS+';text-align:right"><b>'+i.ytdCount+'</b></td></tr>';}).join("") + '</table>' +
-        '<p style="margin-top:6pt"><b>Сили на чергуванні:</b> ' + (mprs.unitsOnDuty||4) + ' з ' + (mprs.unitsTotal||7) + ' одиниць.</p>') : '<p>Звіт КП «МПРС» на дату ' + dmy + ' відсутній.</p>');
+        '<h3 style="color:#0c2340;margin:0 0 6pt 0;font-size:11pt">2. Пошуково-рятувальна діяльність (КП «МПРС») на ' + dmy + '</h3>' +
+        (mprs ? ('<table style="width:100%;border-collapse:collapse"><tr><th style="'+thS+'">Напрямок діяльності</th><th style="'+thS+';width:12%;text-align:right">За добу</th><th style="'+thS+';width:14%;text-align:right">З поч. року</th></tr>' +
+        (mprs.mprsIndicators||[]).map(function(i,idx){return '<tr style="'+(idx%2?'background:#f8fafc':'')+'"><td style="'+tdS+'">'+escHtml(i.indicatorName)+'</td><td style="'+tdS+';text-align:right;background:#e2efda"><b>'+i.dailyCount+'</b></td><td style="'+tdS+';text-align:right"><b>'+i.ytdCount+'</b></td></tr>';}).join("") + '</table>' +
+        '<p style="margin-top:6pt;font-size:10pt"><b>Сили на чергуванні ДМРКЦ / ГМЗЛБ (А1, А2):</b> ' + (mprs.unitsOnDuty||4) + ' з ' + (mprs.unitsTotal||7) + ' одиниць.</p>') : '<p>Звіт КП «МПРС» за дату ' + dmy + ' відсутній.</p>');
     } else {
-      var subReps = reps.filter(function(r){ return (!dateFrom || r.reportDate>=dateFrom) && (!dateTo || r.reportDate<=dateTo); });
+      var subReps = reps.filter(function(r){ var d = normDateStr(r.reportDate); return (!dateFrom || d>=dateFrom) && (!dateTo || d<=dateTo); });
       var mList = subReps.filter(function(r){return r.reportType==="mprs_daily";});
       var aList = subReps.filter(function(r){return r.reportType==="ampu_bulletin";});
       var allIncs = subReps.reduce(function(acc,r){return acc.concat(r.securityIncidents||[]);},[]);
       var mFirst = mList[0], mLast = mList[mList.length-1];
-      var lblM = mList.map(function(r){return r.reportDate.slice(5);});
+      var lblM = mList.map(function(r){return normDateStr(r.reportDate).slice(5);});
       var getArr = function(c, k){ return mList.map(function(r){ var x=(r.mprsIndicators||[]).find(function(i){return i.indicatorCode===c;}); return x?x[k]:0; }); };
       var c1 = makeChartPng("КП «МПРС»: Виклики Safety (з початку року)", lblM, getArr("safety_calls","ytdCount"), "line", "#0284c7");
       var c2 = makeChartPng("КП «МПРС»: Добова кількість викликів Safety", lblM, getArr("safety_calls","dailyCount"), "bar", "#16a34a");
       var c3 = makeChartPng("КП «МПРС»: Прохід суден зоною воєнних дій (рік)", lblM, getArr("war_zone_escort","ytdCount"), "line", "#0c2340");
-      var c4 = makeChartPng("ДП «АМПУ»: Порти у штатному режимі (з 9)", aList.map(function(r){return r.reportDate.slice(5)+" "+r.reportTime;}), aList.map(function(r){return (r.portStatuses||[]).filter(function(p){return p.powerStatus==="normal"||p.powerStatus==="restored";}).length;}), "bar", "#0284c7");
+      var c4 = makeChartPng("ДП «АМПУ»: Порти у штатному режимі (з 9)", aList.map(function(r){return normDateStr(r.reportDate).slice(5)+" "+r.reportTime;}), aList.map(function(r){return (r.portStatuses||[]).filter(function(p){return p.powerStatus==="normal"||p.powerStatus==="restored";}).length;}), "bar", "#0284c7");
 
-      var sumRows = (mLast?.mprsIndicators||[]).map(function(ind){
+      var sumRows = (mLast?.mprsIndicators||[]).map(function(ind,idx){
         var fVal = (mFirst?.mprsIndicators||[]).find(function(x){return x.indicatorCode===ind.indicatorCode;})?.ytdCount || 0;
         var sumD = mList.reduce(function(s,r){ var x=(r.mprsIndicators||[]).find(function(i){return i.indicatorCode===ind.indicatorCode;}); return s+(x?x.dailyCount:0); },0);
-        return '<tr><td style="'+tdS+'">'+escHtml(ind.indicatorName)+'</td><td style="'+tdS+';text-align:right">'+fVal+'</td><td style="'+tdS+';text-align:right;background:#e2efda"><b>'+sumD+'</b></td><td style="'+tdS+';text-align:right"><b>'+ind.ytdCount+'</b></td></tr>';
+        return '<tr style="'+(idx%2?'background:#f8fafc':'')+'"><td style="'+tdS+'">'+escHtml(ind.indicatorName)+'</td><td style="'+tdS+';text-align:right">'+fVal+'</td><td style="'+tdS+';text-align:right;background:#e2efda"><b>'+sumD+'</b></td><td style="'+tdS+';text-align:right"><b>'+ind.ytdCount+'</b></td></tr>';
       }).join("");
 
-      html = hdr + '<h1 style="margin:6pt 0 2pt 0;font-size:16pt;color:#0c2340">ЗАГАЛЬНИЙ АНАЛІТИЧНИЙ ЗВІТ КЕРІВНИЦТВУ</h1>' +
-        '<div style="font-size:10.5pt;color:#334155">Період: <b>' + (dateFrom||"—") + ' — ' + (dateTo||"—") + '</b> · Звітів: <b>' + subReps.length + '</b> (МПРС: ' + mList.length + ', АМПУ: ' + aList.length + ') · Інцидентів: <b>' + allIncs.length + '</b></div></div>' +
-        '<h3 style="color:#0c2340;margin:8pt 0 4pt 0">1. Зведені показники КП «МПРС» за період</h3>' +
-        '<table style="width:100%;border-collapse:collapse;margin-bottom:10pt"><tr><th style="'+thS+'">Напрямок діяльності</th><th style="'+thS+';text-align:right">Поч. періоду</th><th style="'+thS+';text-align:right">Сума за період</th><th style="'+thS+';text-align:right">На кінець (рік)</th></tr>' + sumRows + '</table>' +
-        '<h3 style="color:#0c2340;margin:10pt 0 4pt 0">2. Графіки оперативної динаміки</h3>' +
-        '<p><img src="'+c1+'" width="580" height="207" style="width:100%;max-width:580px"/></p>' +
-        '<p><img src="'+c2+'" width="580" height="207" style="width:100%;max-width:580px"/></p>' +
+      html = minHdr("ЗАГАЛЬНИЙ АНАЛІТИЧНИЙ ЗВІТ КЕРІВНИЦТВУ", "Період: " + (dateFrom||"—") + " — " + (dateTo||"—") + " · Опрацьовано звітів: " + subReps.length + " (МПРС: " + mList.length + ", АМПУ: " + aList.length + ") · Інцидентів: " + allIncs.length) +
+        '<h3 style="color:#0c2340;margin:6pt 0 4pt 0;font-size:11pt">1. Зведені показники КП «МПРС» за період</h3>' +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:8pt"><tr><th style="'+thS+'">Напрямок діяльності</th><th style="'+thS+';width:13%;text-align:right">Поч. періоду</th><th style="'+thS+';width:13%;text-align:right">Сума за період</th><th style="'+thS+';width:13%;text-align:right">На кінець (рік)</th></tr>' + sumRows + '</table>' +
         '<br clear="all" style="page-break-before:always"/>' +
-        '<p><img src="'+c3+'" width="580" height="207" style="width:100%;max-width:580px"/></p>' +
-        '<p><img src="'+c4+'" width="580" height="207" style="width:100%;max-width:580px"/></p>' +
-        '<h3 style="color:#0c2340;margin:10pt 0 4pt 0">3. Реєстр безпекових інцидентів та обмежень за період (' + allIncs.length + ')</h3>' +
-        (allIncs.length ? '<table style="width:100%;border-collapse:collapse"><tr><th style="'+thS+'">Локація</th><th style="'+thS+'">Час</th><th style="'+thS+'">Рівень</th><th style="'+thS+'">Опис та ліквідація</th></tr>' +
-        allIncs.map(function(x){return '<tr><td style="'+tdS+'"><b>'+escHtml(x.portOrArea)+'</b></td><td style="'+tdS+'">'+escHtml(x.incidentTime)+'</td><td style="'+tdS+'">'+escHtml(x.severity)+'</td><td style="'+tdS+'">'+escHtml(x.description)+' <i>('+escHtml(x.resolution)+')</i></td></tr>';}).join("") + '</table>' : '<p>Інцидентів за період не зафіксовано.</p>');
+        '<h3 style="color:#0c2340;margin:0 0 6pt 0;font-size:11pt">2. Графіки оперативної динаміки</h3>' +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:8pt">' +
+        '<tr><td style="width:50%;padding:0 5pt 8pt 0">' + imgTag(c1) + '</td><td style="width:50%;padding:0 0 8pt 5pt">' + imgTag(c2) + '</td></tr>' +
+        '<tr><td style="width:50%;padding:0 5pt 0 0">' + imgTag(c3) + '</td><td style="width:50%;padding:0 0 0 5pt">' + imgTag(c4) + '</td></tr>' +
+        '</table>' +
+        '<br clear="all" style="page-break-before:always"/>' +
+        '<h3 style="color:#0c2340;margin:0 0 6pt 0;font-size:11pt">3. Реєстр безпекових інцидентів та обмежень за період (' + allIncs.length + ')</h3>' +
+        (allIncs.length ? '<table style="width:100%;border-collapse:collapse"><tr><th style="'+thS+';width:18%">Локація</th><th style="'+thS+';width:15%">Час</th><th style="'+thS+';width:9%">Рівень</th><th style="'+thS+'">Опис та ліквідація</th></tr>' +
+        allIncs.map(function(x,idx){return '<tr style="'+(idx%2?'background:#f8fafc':'')+'"><td style="'+tdS+'"><b>'+escHtml(x.portOrArea)+'</b></td><td style="'+tdS+'">'+escHtml(x.incidentTime)+'</td><td style="'+tdS+'">'+escHtml(x.severity)+'</td><td style="'+tdS+'">'+escHtml(x.description)+' <i>('+escHtml(x.resolution)+')</i></td></tr>';}).join("") + '</table>' : '<p>Інцидентів за період не зафіксовано.</p>');
     }
 
+    // Нижні колонтитули: 1-ша сторінка (ff1) без номера, 2+ сторінки (f1) з номером "Сторінка X з Y"
+    var footers = '<div style="mso-element:footer" id="ff1"><p class="MsoFooter" style="margin:0;font-size:8.5pt;color:#64748b">Система оперативної морської звітності Ops-Reporting · Департамент морського та внутрішнього водного транспорту</p></div>' +
+      '<div style="mso-element:footer" id="f1"><table style="width:100%;border-collapse:collapse;border-top:1pt solid #c59b27"><tr>' +
+      '<td style="padding-top:4pt;font-size:8.5pt;color:#475569">Міністерство з відновлення, інфраструктури та транспорту України · Департамент морського та внутрішнього водного транспорту</td>' +
+      '<td style="padding-top:4pt;font-size:9pt;color:#0c2340;font-weight:bold;text-align:right">Сторінка <!--[if supportFields]><span style="mso-element:field-begin"></span> PAGE <span style="mso-element:field-separator"></span><![endif]-->2<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]--> з <!--[if supportFields]><span style="mso-element:field-begin"></span> NUMPAGES <span style="mso-element:field-separator"></span><![endif]-->3<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]--></td>' +
+      '</tr></table></div>';
+
     var doc = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
-      '<head><meta charset="utf-8"><style>@page{size:A4;margin:1.6cm 1.6cm 1.8cm 1.8cm}body{font-family:"Times New Roman",serif;font-size:11pt;color:#0f172a;line-height:1.3}</style></head><body>' +
-      html + '<div style="margin-top:18pt;border-top:1pt solid #cbd5e1;padding-top:6pt;font-size:9.5pt;color:#475569">© 2026 Ops-Reporting · Департамент морського та внутрішнього водного транспорту</div></body></html>';
+      '<head><meta charset="utf-8"><style>' +
+      '@page Section1{size:29.7cm 21.0cm;mso-page-orientation:landscape;margin:1.3cm 1.4cm 1.6cm 1.4cm;mso-title-page:yes;mso-footer:f1;mso-first-footer:ff1}' +
+      'div.Section1{page:Section1} body{font-family:"Times New Roman",serif;font-size:10.5pt;color:#0f172a;line-height:1.25}' +
+      '</style></head><body><div class="Section1">' + html + footers + '</div></body></html>';
+
     dlFile("Ops-Reporting_Executive_" + (mode==="date"?targetDate:(dateFrom+"_"+dateTo)) + ".doc", "\uFEFF"+doc, "application/msword;charset=utf-8");
-  }
-  
+  }  
   function exportZip1(){
     var s = null; try{ s = JSON.parse(sessionStorage.getItem(SESS_KEY)); }catch(e){}
     if(!s || s.role !== "admin" || !window.JSZip) return;
@@ -1507,6 +1543,10 @@ var findCanal = function(part){ return (latestAmpu?.canalStatuses||[]).find(func
               h("option",{value:"ampu_bulletin"},"Бюлетень ДП «АМПУ»")
             ),
             h("input",{type:"date",value:manual.date,onChange:function(e){setManual(Object.assign({},manual,{date:e.target.value}))},className:"px-3 py-2 border rounded-lg"}),
+            h("div",{className:"w-full text-[11px] font-mono text-slate-500 mt-1"},
+                "Знайдено на " + repDate + ": МПРС " + (findRepForDate(db.reports,"mprs_daily",repDate)?"✓":"✗") +
+                " · АМПУ " + (findRepForDate(db.reports,"ampu_bulletin",repDate)?"✓":"✗")
+            )
             h("input",{type:"time",value:manual.time,onChange:function(e){setManual(Object.assign({},manual,{time:e.target.value}))},className:"px-3 py-2 border rounded-lg"})
           ),
 
