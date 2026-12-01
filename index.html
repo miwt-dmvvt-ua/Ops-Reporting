@@ -485,6 +485,9 @@ function LeafletMaritimeMap(props){
     var _repFrom=React.useState("2026-11-01"),repFrom=_repFrom[0],setRepFrom=_repFrom[1];
     var _repTo=React.useState("2026-12-31"),repTo=_repTo[0],setRepTo=_repTo[1];
     var _repEnt=React.useState("all"),repEnt=_repEnt[0],setRepEnt=_repEnt[1];
+    var _calMonth=React.useState("2026-11"),calMonth=_calMonth[0],setCalMonth=_calMonth[1];
+        var _calDay=React.useState("2026-11-30"),calDay=_calDay[0],setCalDay=_calDay[1];
+        var _calEnt=React.useState("all"),calEnt=_calEnt[0],setCalEnt=_calEnt[1];
     var _pass=React.useState(""),pass=_pass[0],setPass=_pass[1];
     var _mode=React.useState("enterprise"),mode=_mode[0],setMode=_mode[1];
     var _entCode=React.useState(db.enterprises[0]?.code||"MPRS"),entCode=_entCode[0],setEntCode=_entCode[1];
@@ -680,7 +683,7 @@ function LeafletMaritimeMap(props){
     var cSulina=findCanal("Суліна"), cBystre=findCanal("Бистре"), cCorr=findCanal("коридор"), cBdlk=findCanal("Бузько");
     var visiblePorts=(latestAmpu?.portStatuses||[]).filter(function(p){return portStatusFilter==="all"||p.powerStatus===portStatusFilter;});
     var trendButtons=[["line","Line"],["bar","Bar"],["area","Area"],["scatter","Scatter"]], distButtons=[["donut","Donut"],["pie","Pie"],["bar","Bar"],["radar","Radar"],["radial","Radial"],["treemap","Treemap"]];
-    var navTabs=[["overview","📊 Огляд та аналітика"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"]]:[]).concat(sess.role==="admin"?[["admin","🛡 Адміністрування"]]:[]);
+    var navTabs=[["overview","📊 Огляд та аналітика"],["calendar","📅 Календар звітів"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"]]:[]).concat(sess.role==="admin"?[["admin","🛡 Адміністрування"]]:[]);
 
     var topologyWidget=latestAmpu&&h("div",{className:"card p-5"},
       h("div",{className:"flex flex-wrap items-center justify-between gap-2 mb-3"},
@@ -807,6 +810,114 @@ function LeafletMaritimeMap(props){
         )
       ),
 
+      tab==="calendar"&&(function(){
+        var ym=calMonth.split("-"),cy=Number(ym[0]),cm=Number(ym[1]),pad2=function(n){return n<10?"0"+n:String(n);};
+        var mNames=["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
+        var firstDow=(new Date(cy,cm-1,1).getDay()+6)%7, daysInM=new Date(cy,cm,0).getDate(), cells=[];
+        for(var k=0;k<firstDow;k++)cells.push(null);
+        for(var d=1;d<=daysInM;d++)cells.push(d);
+        while(cells.length%7!==0)cells.push(null);
+        var shiftM=function(dl){var dt=new Date(cy,cm-1+dl,1);setCalMonth(dt.getFullYear()+"-"+pad2(dt.getMonth()+1));};
+        var calScoped=scopedReports.filter(function(r){return sess.role!=="admin"||calEnt==="all"||String(r.enterpriseId)===String(calEnt);});
+        var dayMap={}, mReps=[], mPending=0, mIncs=0;
+        calScoped.forEach(function(r){
+          var ds=normDateStr(r.reportDate);
+          if(ds.slice(0,7)===calMonth){
+            mReps.push(r);
+            if(r.status!=="approved")mPending++;
+            mIncs+=(r.securityIncidents||[]).length;
+          }
+          if(!dayMap[ds])dayMap[ds]=[];
+          dayMap[ds].push(r);
+        });
+        var fullDays=Object.keys(dayMap).filter(function(ds){
+          if(ds.slice(0,7)!==calMonth)return false;
+          var arr=dayMap[ds];
+          return arr.some(function(x){return x.reportType==="mprs_daily";})&&arr.some(function(x){return x.reportType==="ampu_bulletin";});
+        }).length;
+        var selReps=dayMap[calDay]||[], todayIso=new Date().toISOString().slice(0,10);
+
+        return h("div",{className:"space-y-5"},
+          h("div",{className:"card p-4 flex flex-wrap items-center justify-between gap-3"},
+            h("div",{className:"flex items-center gap-2"},
+              h("button",{onClick:function(){shiftM(-1);},className:"px-3 py-1.5 rounded-lg border text-xs font-bold hover:bg-slate-50"},"←"),
+              h("div",{className:"text-sm sm:text-base font-extrabold text-[#0c2340] min-w-[150px] text-center"},mNames[cm-1]+" "+cy),
+              h("button",{onClick:function(){shiftM(1);},className:"px-3 py-1.5 rounded-lg border text-xs font-bold hover:bg-slate-50"},"→"),
+              h("button",{onClick:function(){setCalMonth(todayIso.slice(0,7));setCalDay(todayIso);},className:"px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold hover:bg-slate-200"},"Сьогодні")
+            ),
+            h("div",{className:"flex flex-wrap items-center gap-2 text-xs"},
+              sess.role==="admin"&&h("select",{value:calEnt,onChange:function(e){setCalEnt(e.target.value);},className:"px-3 py-1.5 border rounded-lg font-semibold"},h("option",{value:"all"},"Усі підприємства"),db.enterprises.map(function(e){return h("option",{key:e.id,value:String(e.id)},e.shortName);})),
+              h("span",{className:"px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold"},"Звітів за місяць: "+mReps.length),
+              sess.role==="admin"&&h("span",{className:"px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-semibold"},"Повних діб: "+fullDays+"/"+daysInM),
+              mPending>0&&h("span",{className:"px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold"},"Очікують: "+mPending),
+              sess.role==="admin"&&mIncs>0&&h("span",{className:"px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 font-semibold"},"Інцидентів: "+mIncs)
+            )
+          ),
+          h("div",{className:"grid lg:grid-cols-12 gap-6 items-start"},
+            h("div",{className:"lg:col-span-8 card p-4"},
+              h("div",{className:"grid grid-cols-7 gap-1.5 mb-2 text-center text-[11px] font-bold text-slate-500"},["Пн","Вт","Ср","Чт","Пт","Сб","Нд"].map(function(w,i){return h("div",{key:w,className:i>=5?"text-rose-500":""},w);})),
+              h("div",{className:"grid grid-cols-7 gap-1.5"},
+                cells.map(function(dayNum,idx){
+                  if(!dayNum)return h("div",{key:"e"+idx,className:"min-h-[82px] rounded-xl bg-slate-50/40"});
+                  var iso=calMonth+"-"+pad2(dayNum), reps=dayMap[iso]||[], isSel=calDay===iso, isToday=todayIso===iso;
+                  var dayIncs=reps.reduce(function(s,r){return s+(r.securityIncidents||[]).length;},0);
+                  var isWknd=(idx%7)>=5;
+                  return h("button",{key:iso,type:"button",onClick:function(){setCalDay(iso);},className:"min-h-[82px] p-1.5 rounded-xl border text-left flex flex-col justify-between transition "+(isSel?"ring-2 ring-[#0284c7] bg-sky-50/70 border-[#0284c7]":"hover:border-[#c59b27] "+(isWknd?"bg-slate-50/80":"bg-white"))},
+                    h("div",{className:"flex justify-between items-center w-full"},
+                      h("span",{className:"text-xs font-extrabold "+(isToday?"px-1.5 py-0.5 rounded bg-[#0c2340] text-white":(isWknd?"text-rose-600":"text-slate-700"))},dayNum),
+                      dayIncs>0&&h("span",{className:"text-[10px] font-bold px-1 rounded bg-rose-100 text-rose-700"},"⚠"+dayIncs)
+                    ),
+                    h("div",{className:"space-y-0.5 w-full mt-1"},
+                      reps.slice(0,3).map(function(r,ri){
+                        var lbl=r.enterprise?.code||(r.reportType==="mprs_daily"?"MPRS":"AMPU"), ok=r.status==="approved";
+                        return h("div",{key:ri,className:"text-[10px] px-1 py-0.5 rounded font-mono font-semibold truncate "+(ok?"bg-emerald-100 text-emerald-800":"bg-amber-100 text-amber-800")},(ok?"✓ ":"⏳ ")+lbl+" "+r.reportTime);
+                      }),
+                      reps.length>3&&h("div",{className:"text-[9px] text-slate-500 font-mono"},"+"+(reps.length-3)+" ще")
+                    )
+                  );
+                })
+              )
+            ),
+            h("div",{className:"lg:col-span-4 card p-5 space-y-4"},
+              h("div",{className:"flex flex-wrap justify-between items-center gap-2 pb-3 border-b"},
+                h("div",null,h("h3",{className:"text-sm font-bold text-[#0c2340]"},"Звіти за "+calDay.split("-").reverse().join(".")),h("p",{className:"text-xs text-slate-500"},"Знайдено: "+selReps.length)),
+                h("div",{className:"flex gap-1.5"},
+                  sess.role==="admin"&&h("button",{onClick:function(){exportExecutiveWord(db,"date",calDay,repFrom,repTo,"all");},className:"px-2.5 py-1.5 rounded-lg bg-[#0284c7] text-white text-xs font-bold"},"📊 Довідка (.doc)"),
+                  h("button",{onClick:function(){setEditingRepId(null);setManual(function(m){return Object.assign({},m,{date:calDay});});setTab("upload");},className:"px-2.5 py-1.5 rounded-lg bg-[#0c2340] text-white text-xs font-bold"},"+ Подати")
+                )
+              ),
+              sess.role==="admin"&&h("div",{className:"space-y-1.5 p-3 rounded-xl bg-slate-50 border text-xs"},
+                h("div",{className:"text-[11px] font-bold uppercase text-slate-500 mb-1"},"Контроль подачі по підприємствах"),
+                db.enterprises.map(function(ent){
+                  var has=selReps.some(function(r){return r.enterpriseId===ent.id;});
+                  return h("div",{key:ent.id,className:"flex justify-between items-center"},h("span",{className:"font-semibold"},ent.shortName),h("span",{className:"font-mono font-bold "+(has?"text-emerald-700":"text-rose-600")},has?"✓ Подано":"✗ Немає"));
+                })
+              ),
+              selReps.length?h("div",{className:"space-y-2.5 max-h-[420px] overflow-y-auto"},
+                selReps.map(function(r){
+                  return h("div",{key:r.id,className:"p-3 rounded-xl border bg-slate-50/60 space-y-2 text-xs"},
+                    h("div",{className:"flex justify-between items-start gap-2"},
+                      h("div",{className:"font-bold text-[#0c2340]"},r.title),
+                      h("span",{className:"px-1.5 py-0.5 rounded font-mono text-[10px] font-bold "+(r.status==="approved"?"bg-emerald-100 text-emerald-700":"bg-amber-100 text-amber-700")},r.status)
+                    ),
+                    h("div",{className:"text-[11px] text-slate-500 font-mono"},(r.enterprise?.shortName||"")+" · "+r.reportTime+(r.sourceFilename?" · "+r.sourceFilename:"")),
+                    h("div",{className:"flex flex-wrap gap-1.5 pt-1"},
+                      h("button",{onClick:function(){setSelId(r.id);setTab("reports");},className:"px-2.5 py-1 rounded border bg-white font-semibold hover:border-[#0284c7]"},"👁 Відкрити"),
+                      h("button",{onClick:function(){exportReportToWord(r);},className:"px-2.5 py-1 rounded bg-[#0284c7] text-white font-semibold"},"📝 Word"),
+                      (sess.role==="admin"||r.status!=="approved")&&h("button",{onClick:function(){startEditReport(r);},className:"px-2.5 py-1 rounded bg-amber-500 text-white font-semibold"},"✏️"),
+                      sess.role==="admin"&&r.status!=="approved"&&h("button",{onClick:async function(){
+                        var sb=getSupabaseClient();if(sb){var res=await sb.from("operational_reports").update({status:"approved"}).eq("id",r.id);if(res.error){alert(res.error.message);return;}}
+                        var next=Object.assign({},db,{reports:db.reports.map(function(x){return x.id===r.id?Object.assign({},x,{status:"approved"}):x;})});saveDb(next);setDb(next);
+                      },className:"px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold"},"✓ Затвердити")
+                    )
+                  );
+                })
+              ):h("div",{className:"text-xs text-slate-500 py-8 text-center"},"За обрану дату звітів немає. Натисніть «+ Подати», щоб внести звіт за "+calDay+".")
+            )
+          )
+        );
+      })(),
+             
       tab==="reports"&&h("div",{className:"space-y-4"},
         h("div",{className:"card p-4 flex flex-wrap items-center justify-between gap-3"},
           h("input",{type:"search",value:search,onChange:function(e){setSearch(e.target.value);},placeholder:"Пошук за назвою, датою, файлом...",className:"px-3 py-2 border rounded-lg text-xs flex-1 min-w-[220px]"}),
