@@ -65,7 +65,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
 <header id="siteHeader" class="bar text-white sticky top-0 z-40">
   <div class="bg-[#071629] border-b border-white/10">
     <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-3 text-xs">
-      <span class="font-semibold text-[#f3d06b] truncate">Система оперативної морської звітності · КП «МПРС» &amp; ДП «АМПУ»</span>
+      <span class="font-semibold text-[#f3d06b] truncate">Система оперативної звітності · Державні підприємства сфери морського та внутрішнього водного транспорту»</span>
       <span class="shrink-0 flex items-center gap-2 text-sky-100 tabular-nums"><span id="kyivDate" class="hidden sm:inline"></span><b id="kyivTime">--:--:--</b><span class="text-sky-300">Київ</span></span>
     </div>
   </div>
@@ -100,7 +100,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
       <div class="inline-flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-[#f3d06b] border border-[#c59b27]/50 rounded-full px-3 py-0.5">
         <span>●</span> Ops-Reporting · Аналітичний центр
       </div>
-      <h1 id="heroTitle" class="text-xl sm:text-2xl lg:text-3xl font-extrabold leading-tight">Оперативний облік звітів КП «МПРС» та ДП «АМПУ»</h1>
+      <h1 id="heroTitle" class="text-xl sm:text-2xl lg:text-3xl font-extrabold leading-tight">Оперативний облік звітів від ДП</h1>
       <p id="heroSub" class="text-sky-100/90 text-xs sm:text-sm max-w-2xl">Розпізнавання PDF-звітів, моніторинг судноплавних каналів, енергозабезпечення портів та пошуково-рятувальної готовності ДМРКЦ / ГМЗЛБ.</p>
     </div>
     <div id="heroKpis" class="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
@@ -899,7 +899,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
           {label:"Затверджено", val:scopedReports.filter(function(x){return x.status==="approved";}).length, sub:"Перевірено адм.", click:function(){setTab("reports");}}
         ];
       } else {
-        if(ht) ht.textContent = "Оперативний облік звітів КП «МПРС» та ДП «АМПУ»";
+        if(ht) ht.textContent = "Оперативний облік звітів від ДП";
         if(hs) hs.textContent = "Консолідований моніторинг морських підприємств, каналів, енергозабезпечення портів та готовності ДМРКЦ / ГМЗЛБ.";
         cards = [
           {label:"Прохід суден (рік)", val:val(bestMprs,"war_zone_escort"), sub:"КП «МПРС»", click:function(){setTab("overview");setAdminChartMode("select");setAdminMetric("war_zone_escort");}},
