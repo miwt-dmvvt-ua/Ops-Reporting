@@ -562,6 +562,19 @@ function LeafletMaritimeMap(props){
       var sb=getSupabaseClient(); if(!sb)return{savedToSb:false,report:rep};
       var payload={enterprise_id:rep.enterpriseId,report_type:rep.reportType,report_date:rep.reportDate,report_time:rep.reportTime,period_start:rep.periodStart||null,period_end:rep.periodEnd||null,title:rep.title,dispatcher_name:rep.dispatcherName||null,source_filename:rep.sourceFilename||null,status:rep.status,units_on_duty:rep.unitsOnDuty??null,units_total:rep.unitsTotal??null,summary_notes:rep.summaryNotes||null,raw_payload:rep.rawPayload||null};
       var rid=rep.id;
+      if(!isUpdate){
+        var localDup=db.reports.find(function(x){
+          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
+        });
+        if(localDup) throw new Error("Дублікат: звіт за "+rep.reportDate+" "+rep.reportTime+" вже існує (ID #"+localDup.id+"). Для правок натисніть «✏️ Коригувати».");
+        var dupQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(1);
+        if(dupQ.error) throw dupQ.error;
+        if(dupQ.data&&dupQ.data.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupQ.data[0].id+").");
+        if(rep.sourceFilename){
+          var fQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
+          if(fQ.data&&fQ.data.length) throw new Error("Файл «"+rep.sourceFilename+"» вже завантажено раніше (ID #"+fQ.data[0].id+").");
+        }
+      }
       if(isUpdate){
         payload.updated_at=new Date().toISOString();
         var upd=await sb.from("operational_reports").update(payload).eq("id",rid).select().single(); if(upd.error)throw upd.error;
