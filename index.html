@@ -432,15 +432,15 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
   }
 
   var PORT_NODES = [
-    { name: "Морський порт Рені", label: "Рені", x: 75, y: 215 },
-    { name: "Морський порт Ізмаїл", label: "Ізмаїл", x: 155, y: 192 },
-    { name: "Морський порт Усть-Дунайськ", label: "Усть-Дунайськ", x: 245, y: 172 },
-    { name: "Морський порт Білгород-Дністровський", label: "Білгород-Дністр.", x: 340, y: 142 },
-    { name: "Морський порт Чорноморськ", label: "Чорноморськ", x: 435, y: 112 },
-    { name: "Морський порт Одеса", label: "Одеса", x: 525, y: 92 },
-    { name: "Морський порт Південний", label: "Південний", x: 615, y: 80 },
-    { name: "Морський порт Миколаїв", label: "Миколаїв", x: 715, y: 58 },
-    { name: "СМП «Ольвія»", label: "СМП Ольвія", x: 785, y: 88 }
+    { name: "Морський порт Рені", label: "Рені", x: 72, y: 232, lx: 72, ly: 217, ta: "middle" },
+    { name: "Морський порт Ізмаїл", label: "Ізмаїл", x: 142, y: 248, lx: 142, ly: 233, ta: "middle" },
+    { name: "Морський порт Усть-Дунайськ", label: "Усть-Дунайськ", x: 218, y: 224, lx: 218, ly: 209, ta: "middle" },
+    { name: "Морський порт Білгород-Дністровський", label: "Білгород-Дністр.", x: 338, y: 172, lx: 332, ly: 156, ta: "middle" },
+    { name: "Морський порт Чорноморськ", label: "Чорноморськ", x: 422, y: 146, lx: 404, ly: 132, ta: "end" },
+    { name: "Морський порт Одеса", label: "Одеса", x: 478, y: 120, lx: 476, ly: 105, ta: "middle" },
+    { name: "Морський порт Південний", label: "Південний", x: 556, y: 108, lx: 558, ly: 93, ta: "middle" },
+    { name: "Морський порт Миколаїв", label: "Миколаїв", x: 692, y: 66, lx: 706, ly: 70, ta: "start" },
+    { name: "СМП «Ольвія»", label: "СМП Ольвія", x: 698, y: 102, lx: 712, ly: 106, ta: "start" }
   ];
 
   var MPRS_SHORT = {
@@ -842,28 +842,68 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     ].concat(viewProfile!=="mprs" ? [["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"]] : [])
      .concat(sess.role==="admin" ? [["admin","🛡 Адміністрування"]] : []);
 
+var findCanal = function(part){ return (latestAmpu?.canalStatuses||[]).find(function(x){return x.canalName.indexOf(part)>=0;}) || null; };
+    var cSulina = findCanal("Суліна"), cBystre = findCanal("Бистре"), cCorr = findCanal("коридор"), cBdlk = findCanal("Бузько");
+
     var topologyWidget = latestAmpu && h("div",{className:"card p-5"},
-      h("div",{className:"flex flex-wrap items-center justify-between gap-2 mb-4"},
+      h("div",{className:"flex flex-wrap items-center justify-between gap-2 mb-3"},
         h("div",null,
           h("h3",{className:"text-base font-bold text-[#0c2340]"},"Топологія морських коридорів та портової інфраструктури"),
-          h("p",{className:"text-xs text-slate-500"},"Натисніть на порт або канал · Бюлетень ДП «АМПУ» ("+latestAmpu.reportDate+" "+latestAmpu.reportTime+")")
+          h("p",{className:"text-xs text-slate-500"},"Схема Північно-Західного Причорномор’я · Натисніть на порт або маршрут ("+latestAmpu.reportDate+" "+latestAmpu.reportTime+")")
         ),
         h("button",{onClick:function(){setSelId(latestAmpu.id);setTab("reports");},className:"px-3 py-1.5 rounded-lg border text-xs font-bold hover:border-[#c59b27]"},"Відкрити бюлетень →")
       ),
       h("div",{className:"grid lg:grid-cols-12 gap-5 items-stretch"},
-        h("div",{className:"lg:col-span-8 rounded-xl border bg-slate-50/70 p-3 flex flex-col justify-between gap-3"},
-          h("svg",{viewBox:"0 0 860 275",className:"w-full h-auto max-h-[290px]"},
-            [70,140,210].map(function(y){return h("line",{key:"gy"+y,x1:20,y1:y,x2:840,y2:y,stroke:"#e2e8f0",strokeWidth:1})}),
-            [170,340,510,680].map(function(x){return h("line",{key:"gx"+x,x1:x,y1:20,x2:x,y2:255,stroke:"#e2e8f0",strokeWidth:1})}),
-            h("path",{d:"M 50 222 Q 260 175 440 112 T 810 85",fill:"none",stroke:"#cbd5e1",strokeWidth:4,strokeLinecap:"round"}),
-            h("path",{d:"M 155 192 Q 170 230 185 250",fill:"none",stroke:canalOpen("Суліна")?"#16a34a":"#d97706",strokeWidth:selCanal&&selCanal.canalName.indexOf("Суліна")>=0?4.5:2.5,strokeDasharray:"5 4"}),
-            h("text",{x:145,y:264,fontSize:11,fontWeight:700,fill:canalOpen("Суліна")?"#15803d":"#d97706",textAnchor:"middle"},"Суліна ("+(canalOpen("Суліна")?"Відкрито":"Закрито")+")"),
-            h("path",{d:"M 245 172 Q 275 215 305 242",fill:"none",stroke:canalOpen("Бистре")?"#16a34a":"#dc2626",strokeWidth:selCanal&&selCanal.canalName.indexOf("Бистре")>=0?4.5:2.5,strokeDasharray:"5 4"}),
-            h("text",{x:305,y:256,fontSize:11,fontWeight:700,fill:canalOpen("Бистре")?"#15803d":"#dc2626",textAnchor:"middle"},"Гирло «Бистре» ("+(canalOpen("Бистре")?"Відкрито":"Закрито")+")"),
-            h("path",{d:"M 435 112 L 515 222 M 525 92 L 515 222 M 615 80 L 515 222",fill:"none",stroke:canalOpen("коридор")?"#0284c7":"#dc2626",strokeWidth:selCanal&&selCanal.canalName.indexOf("коридор")>=0?4.5:2.5,strokeDasharray:"6 4"}),
-            h("text",{x:515,y:240,fontSize:11,fontWeight:700,fill:canalOpen("коридор")?"#0284c7":"#dc2626",textAnchor:"middle"},"Український морський коридор ("+(canalOpen("коридор")?"Відкрито":"Закрито")+")"),
-            h("path",{d:"M 715 58 L 748 188 M 785 88 L 748 188",fill:"none",stroke:canalOpen("Бузько")?"#16a34a":"#dc2626",strokeWidth:selCanal&&selCanal.canalName.indexOf("Бузько")>=0?4.5:2.5,strokeDasharray:"5 4"}),
-            h("text",{x:748,y:204,fontSize:11,fontWeight:700,fill:canalOpen("Бузько")?"#15803d":"#dc2626",textAnchor:"middle"},"БДЛК / ХМК ("+(canalOpen("Бузько")?"Відкрито":"Закрито")+")"),
+        h("div",{className:"lg:col-span-8 rounded-xl border overflow-hidden bg-slate-50/70 p-2.5 flex flex-col justify-between gap-2.5"},
+          h("svg",{viewBox:"0 0 920 360",className:"w-full h-auto max-h-[340px] rounded-lg"},
+            h("defs",null,
+              h("linearGradient",{id:"seaGrad",x1:"0",y1:"0",x2:"0",y2:"1"}, h("stop",{offset:"0%",stopColor:"#e0f2fe"}), h("stop",{offset:"100%",stopColor:"#bae6fd"})),
+              h("linearGradient",{id:"landGrad",x1:"0",y1:"0",x2:"0",y2:"1"}, h("stop",{offset:"0%",stopColor:"#e2e8f0"}), h("stop",{offset:"100%",stopColor:"#f1f5f9"}))
+            ),
+            // Акваторія Чорного моря
+            h("rect",{x:0,y:0,width:920,height:360,fill:"url(#seaGrad)"}),
+            // Ізобати шельфу
+            h("path",{d:"M 235 280 Q 420 225 610 175 T 920 225",fill:"none",stroke:"#7dd3fc",strokeWidth:1.2,strokeDasharray:"4 4"}),
+            h("path",{d:"M 255 320 Q 460 275 680 235 T 920 275",fill:"none",stroke:"#7dd3fc",strokeWidth:1,strokeDasharray:"2 4"}),
+            // Суходіл (Україна + Придунав'я + Кінбурнська коса)
+            h("path",{d:"M 0 0 L 920 0 L 920 205 L 820 178 L 758 148 L 642 140 L 664 131 L 725 130 L 722 108 L 690 92 L 686 48 L 672 48 L 672 106 L 618 124 L 566 104 L 542 108 L 484 120 L 424 146 L 352 174 L 338 156 L 324 174 L 265 200 L 222 222 L 150 245 L 65 228 L 0 215 Z",fill:"url(#landGrad)",stroke:"#94a3b8",strokeWidth:1.5}),
+            // Дельта Дунаю (південний берег)
+            h("path",{d:"M 0 242 L 72 243 L 144 258 L 208 246 L 238 278 L 222 332 L 208 360 L 0 360 Z",fill:"url(#landGrad)",stroke:"#94a3b8",strokeWidth:1.5}),
+            // Координатна сітка
+            [[110,"46°30'N"],[210,"46°00'N"],[310,"45°30'N"]].map(function(g){return h("g",{key:"lat"+g[0]}, h("line",{x1:0,y1:g[0],x2:920,y2:g[0],stroke:"#94a3b8",strokeOpacity:0.22,strokeDasharray:"2 4"}), h("text",{x:882,y:g[0]-3,fontSize:9,fill:"#64748b",fontFamily:"monospace"},g[1]));}),
+            [[180,"29°30'E"],[360,"30°15'E"],[540,"31°00'E"],[720,"31°45'E"]].map(function(g){return h("g",{key:"lon"+g[0]}, h("line",{x1:g[0],y1:0,x2:g[0],y2:360,stroke:"#94a3b8",strokeOpacity:0.22,strokeDasharray:"2 4"}), h("text",{x:g[0]+4,y:352,fontSize:9,fill:"#64748b",fontFamily:"monospace"},g[1]));}),
+            // Русло Дунаю + підписи водойм
+            h("path",{d:"M 12 230 L 72 235 L 142 250 L 218 228",fill:"none",stroke:"#38bdf8",strokeWidth:3.5,strokeLinecap:"round"}),
+            h("text",{x:42,y:254,fontSize:9,fill:"#0369a1",fontStyle:"italic",fontWeight:600},"р. Дунай"),
+            h("text",{x:560,y:318,fontSize:13,fill:"#0369a1",fillOpacity:0.45,fontWeight:800,letterSpacing:"6px"},"ЧОРНЕ МОРЕ"),
+            // Острів Зміїний
+            h("circle",{cx:300,cy:292,r:3.2,fill:"#64748b",stroke:"#fff",strokeWidth:1}),
+            h("text",{x:308,y:296,fontSize:9,fill:"#475569",fontWeight:600},"о. Зміїний"),
+            // Компас (верхній правий кут моря)
+            h("g",{transform:"translate(875,260)"},
+              h("circle",{cx:0,cy:0,r:18,fill:"#fff",fillOpacity:0.75,stroke:"#94a3b8",strokeWidth:1}),
+              h("path",{d:"M 0 -13 L 4 3 L 0 0 L -4 3 Z",fill:"#0c2340"}),
+              h("text",{x:0,y:-21,fontSize:9,fontWeight:800,fill:"#0c2340",textAnchor:"middle"},"N")
+            ),
+            // Клікабельні маршрути: Суліна, Бистре, Український морський коридор, БДЛК/ХМК
+            h("g",{onClick:function(){cSulina&&setSelCanal(cSulina)},style:{cursor:"pointer"}},
+              h("path",{d:"M 142 250 Q 195 278 258 326",fill:"none",stroke:canalOpen("Суліна")?"#16a34a":"#d97706",strokeWidth:selCanal===cSulina?4.5:2.6,strokeDasharray:"6 4"}),
+              h("text",{x:218,y:342,fontSize:10,fontWeight:700,fill:canalOpen("Суліна")?"#15803d":"#b45309",textAnchor:"middle"},"Канал Суліна ("+(canalOpen("Суліна")?"Відкр.":"Закр.")+")")
+            ),
+            h("g",{onClick:function(){cBystre&&setSelCanal(cBystre)},style:{cursor:"pointer"}},
+              h("path",{d:"M 218 228 Q 258 240 294 260",fill:"none",stroke:canalOpen("Бистре")?"#16a34a":"#dc2626",strokeWidth:selCanal===cBystre?4.5:2.8,strokeDasharray:"5 3"}),
+              h("text",{x:294,y:252,fontSize:10,fontWeight:700,fill:canalOpen("Бистре")?"#15803d":"#b91c1c",textAnchor:"start"},"Бистре ("+(canalOpen("Бистре")?"Відкр.":"Закр.")+")")
+            ),
+            h("g",{onClick:function(){cCorr&&setSelCanal(cCorr)},style:{cursor:"pointer"}},
+              h("path",{d:"M 422 146 L 462 192 M 478 120 L 462 192 M 556 108 L 462 192 M 462 192 Q 395 268 292 346",fill:"none",stroke:canalOpen("коридор")?"#0284c7":"#dc2626",strokeWidth:selCanal===cCorr?5:3,strokeDasharray:"7 4"}),
+              h("path",{d:"M 455 196 Q 388 272 285 350",fill:"none",stroke:canalOpen("коридор")?"#0ea5e9":"#ef4444",strokeWidth:1.2,strokeOpacity:0.5}),
+              h("text",{x:442,y:284,fontSize:10.5,fontWeight:800,fill:canalOpen("коридор")?"#0369a1":"#b91c1c",textAnchor:"middle"},"Український морський коридор ↙ ("+(canalOpen("коридор")?"Відкрито":"Закрито")+")")
+            ),
+            h("g",{onClick:function(){cBdlk&&setSelCanal(cBdlk)},style:{cursor:"pointer"}},
+              h("path",{d:"M 692 66 L 698 102 L 622 135 L 598 194",fill:"none",stroke:canalOpen("Бузько")?"#16a34a":"#dc2626",strokeWidth:selCanal===cBdlk?4.5:2.6,strokeDasharray:"5 4"}),
+              h("text",{x:602,y:210,fontSize:10,fontWeight:700,fill:canalOpen("Бузько")?"#15803d":"#b91c1c",textAnchor:"middle"},"БДЛК / ХМК ("+(canalOpen("Бузько")?"Відкр.":"Закр.")+")")
+            ),
+            // Порти
             PORT_NODES.map(function(node){
               var st = portMap[node.name];
               var col = st?.hasIncident ? "#dc2626" : (st?.powerStatus==="restricted" ? "#d97706" : "#16a34a");
@@ -871,12 +911,12 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
               return h("g",{key:node.name,onClick:function(){setSelCanal(null);setSelPort(node.name);},style:{cursor:"pointer"}},
                 st?.hasIncident && h("circle",{cx:node.x,cy:node.y,r:10,fill:"none",stroke:"#dc2626",strokeWidth:2,className:"pulse-ring"}),
                 isSel && h("circle",{cx:node.x,cy:node.y,r:12,fill:"none",stroke:"#0284c7",strokeWidth:2.5}),
-                h("circle",{cx:node.x,cy:node.y,r:7,fill:col,stroke:"#0f172a",strokeWidth:2}),
-                h("text",{x:node.x,y:node.y-14,fontSize:11,fontWeight:isSel?800:600,fill:isSel?"#0284c7":"#475569",textAnchor:"middle"},node.label)
+                h("circle",{cx:node.x,cy:node.y,r:6.5,fill:col,stroke:"#0f172a",strokeWidth:1.8}),
+                h("text",{x:node.lx,y:node.ly,fontSize:10.5,fontWeight:isSel?800:700,fill:isSel?"#0284c7":"#0f172a",stroke:"#fff",strokeWidth:2.5,paintOrder:"stroke",textAnchor:node.ta},node.label)
               );
             })
           ),
-          h("div",{className:"flex flex-wrap gap-2 pt-2 border-t text-[11px]"},
+          h("div",{className:"flex flex-wrap gap-2 pt-1.5 border-t text-[11px]"},
             (latestAmpu.canalStatuses||[]).map(function(c,i){
               var activeC = selCanal && selCanal.canalName===c.canalName;
               return h("button",{key:i,onClick:function(){setSelCanal(c);},className:"px-2.5 py-1 rounded-full font-semibold transition border "+(activeC?"ring-2 ring-[#0284c7] ":"")+(c.isOpen?"bg-emerald-100 text-emerald-800 border-emerald-300":"bg-rose-100 text-rose-800 border-rose-300")}, (c.isOpen?"● ":"✕ ")+c.canalName);
