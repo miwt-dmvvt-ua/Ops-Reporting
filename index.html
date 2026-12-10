@@ -19,6 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
@@ -320,7 +321,55 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
   function toIsoDate(dmy){var p=dmy.split(".");return p[2]+"-"+p[1]+"-"+p[0];}
 
   function parsePdfText(text, filename){
-    var clean=text.replace(/\s+/g," ").replace(/(\d)\s*:\s*(\d)/g,"$1:$2").replace(/(\d)\s+(\d)\s*:\s*(\d{2})/g,"$1$2:$3").replace(/(\d{2})\s*\.\s*(\d{2})\s*\.\s*(\d{4})/g,"$1.$2.$3").replace(/БІЛГОРОД\s*-\s*ДНІСТРОВСЬКИЙ/gi,"Білгород-Дністровський").replace(/УСТЬ\s*-\s*ДУНАЙСЬК/gi,"Усть-Дунайськ").trim();
+    // --- OCR / PDF.js post-processing layer ---
+    function rejoinBrokenWords(s){
+      // Склеюємо типові розриви всередині ключових слів статусу
+      return (s||"")
+        .replace(/(\bв[іi]д)\s+(крит)/gi,"$1$2")
+        .replace(/(\bвідк)\s+(рит)/gi,"$1$2")
+        .replace(/(\bвідкр)\s+(ит)/gi,"$1$2")
+        .replace(/(\bзак)\s+(рит)/gi,"$1$2")
+        .replace(/(\bзакр)\s+(ит)/gi,"$1$2")
+        .replace(/(\bвідкрит)\s+(о\b)/gi,"$1$2")
+        .replace(/(\bзакрит)\s+(о\b)/gi,"$1$2");
+    }
+    function fixOcrText(s){
+      var t = rejoinBrokenWords(s);
+      // Словник типових OCR-помилок (кирилиця + пробіли всередині слів)
+      var fixes = [
+        [/в[іi]\s*д\s*к\s*р\s*и\s*т[оа]?/gi, "відкрито"],
+        [/з\s*а\s*к\s*р\s*и\s*т[оа]?/gi, "закрито"],
+        [/в[іi]д\s*крит/gi, "відкрит"],
+        [/зак\s*рит/gi, "закрит"],
+        [/сул[іi]н[аa]/gi, "Суліна"],
+        [/бистре/gi, "Бистре"],
+        [/бузько[\s\-]*дніпровсько[\s\-]*лиманський/gi, "Бузько-Дніпровсько-Лиманський"],
+        [/херсонський\s*морський/gi, "Херсонський морський"],
+        [/БІЛГОРОД\s*-\s*ДНІСТРОВСЬКИЙ/gi, "Білгород-Дністровський"],
+        [/УСТЬ\s*-\s*ДУНАЙСЬК/gi, "Усть-Дунайськ"]
+      ];
+      for(var i=0;i<fixes.length;i++) t = t.replace(fixes[i][0], fixes[i][1]);
+      return t;
+    }
+    function isCanalOpen(line){
+      if(!line) return false;
+      var norm = String(line).replace(/\s+/g,"").toLowerCase();
+      // пріоритет: якщо є «закрит» — вважаємо закритим (безпечніше)
+      if(/закрит/.test(norm)) return false;
+      if(/відкрит/.test(norm)) return true;
+      // додаткові варіанти
+      if(/в[iі]дкрит/.test(norm)) return true;
+      return false;
+    }
+    // --- кінець шару покращення ---
+
+    var clean = fixOcrText(
+      text.replace(/\s+/g," ")
+          .replace(/(\d)\s*:\s*(\d)/g,"$1:$2")
+          .replace(/(\d)\s+(\d)\s*:\s*(\d{2})/g,"$1$2:$3")
+          .replace(/(\d{2})\s*\.\s*(\d{2})\s*\.\s*(\d{4})/g,"$1.$2.$3")
+    ).trim();
+
     var isMprs=/МПРС|ДМРКЦ|сигналів лиха/i.test(clean), headSlice=clean.slice(0,380);
     var statusM=headSlice.match(/станом\s+на[:\s]+(\d{1,2}:\d{2})\s+(\d{2}\.\d{2}\.\d{4})/i), perM=headSlice.match(/з\s+(\d{1,2}:\d{2}\s+\d{2}\.\d{2}\.\d{4})\s+до\s+(\d{1,2}:\d{2}\s+\d{2}\.\d{2}\.\d{4})/i);
     var fm=(filename||"").match(/(\d{2})\.(\d{2})\.(\d{4})/), dm=headSlice.match(/(\d{2})\.(\d{2})\.(\d{4})/), perEndM=perM?perM[2].match(/(\d{1,2}:\d{2})\s+(\d{2}\.\d{2}\.\d{4})/):null;
@@ -343,7 +392,13 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     }
     var dispM=clean.match(/Диспетчер[\s\S]{0,120}?України\s+([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)/i), pIdx=clean.indexOf("МОРСЬКИЙ ПОРТ ПІВДЕННИЙ"), zIdx=clean.indexOf("ІНФОРМАЦІЯ ЩОДО ЗНЕСТРУМЛЕННЯ");
     var canalBlock=clean.slice(0,pIdx>0?pIdx:1200), incBlock=pIdx>=0?clean.slice(pIdx,zIdx>pIdx?zIdx:clean.length):"", pwrBlock=zIdx>=0?clean.slice(zIdx):"";
-    var canalStatuses=[["Канал Суліна",/Канал Суліна\s*[–—-]?\s*([^;]+)/i],["МПК гирло «Бистре»",/МПК гирло «Бистре»\s*[–—-]?\s*([^;]+)/i],["Бузько-Дніпровсько-Лиманський канал",/Бузько-Дніпровсько-Лиманський канал\s*[–—-]?\s*([^;]+)/i],["Херсонський морський канал",/Херсонський морський канал\s*[–—-]?\s*([^;]+)/i],["Український морський коридор (Велика Одеса)",/Прохід суден коридором[^.;]+/i]].map(function(pair){var m=canalBlock.match(pair[1]),line=m?m[0].trim():"",open=/відкрит/i.test(line)&&!/закрит/i.test(line);return{canalName:pair[0],isOpen:open,statusText:open?"Відкрито":"Закрито для руху суден",reason:m?(m[1]||m[0]).trim().slice(0,180):""};});
+    var canalStatuses=[["Канал Суліна",/Канал Суліна\s*[–—-]?\s*([^;]+)/i],["МПК гирло «Бистре»",/МПК гирло «Бистре»\s*[–—-]?\s*([^;]+)/i],["Бузько-Дніпровсько-Лиманський канал",/Бузько-Дніпровсько-Лиманський канал\s*[–—-]?\s*([^;]+)/i],["Херсонський морський канал",/Херсонський морський канал\s*[–—-]?\s*([^;]+)/i],["Український морський коридор (Велика Одеса)",/Прохід суден коридором[^.;]+/i]].map(function(pair){
+      var m=canalBlock.match(pair[1]), line=m?m[0].trim():"", open=isCanalOpen(line);
+      var reasonRaw = m ? (m[1]||m[0]).trim().slice(0,180) : "";
+      // прибираємо зайвий статус зі строки причини, якщо він там єдиний зміст
+      var reason = reasonRaw.replace(/^(відкрито|закрито)(\s+для\s+руху\s+суден)?[\s–—-]*/i,"").trim() || reasonRaw;
+      return {canalName:pair[0], isOpen:open, statusText:open?"Відкрито":"Закрито для руху суден", reason:reason};
+    });
     var pwrKeys=[["Морський порт Південний","МП Південний"],["Морський порт Чорноморськ","МП Чорноморськ"],["Морський порт Одеса","МП Одеса"],["Морський порт Ізмаїл","МП Ізмаїл"],["Морський порт Рені","МП Рені"],["Морський порт Усть-Дунайськ","МП Усть-Дунайськ"],["Морський порт Миколаїв","МП Миколаїв"],["СМП «Ольвія»","СМП «Ольвія»"],["Морський порт Білгород-Дністровський","МП Білгород-Дністровський"]];
     var incKeys=[["Морський порт Південний","МОРСЬКИЙ ПОРТ ПІВДЕННИЙ"],["Морський порт Чорноморськ","МОРСЬКИЙ ПОРТ ЧОРНОМОРЬСК"],["Морський порт Одеса","МОРСЬКИЙ ПОРТ ОДЕСА"],["Морський порт Ізмаїл","МОРСЬКИЙ ПОРТ ІЗМАЇЛ"],["Морський порт Рені","МОРСЬКИЙ ПОРТ РЕНІ"],["Морський порт Усть-Дунайськ","МОРСЬКИЙ ПОРТ УСТЬ-ДУНАЙСЬК"],["Морський порт Миколаїв","МОРСЬКИЙ ПОРТ МИКОЛАЇВ"],["СМП «Ольвія»","СПЕЦІАЛІЗОВАНИЙ МОРСЬКИЙ ПОРТ ОЛЬВІЯ"],["Морський порт Білгород-Дністровський","МОРСЬКИЙ ПОРТ БІЛГОРОД-ДНІСТРОВСЬКИЙ"]];
     function sliceBetween(txt,marker,allM,stopW){var idx=txt.indexOf(marker);if(idx<0)return "";var st=idx+marker.length,en=txt.length;allM.forEach(function(m){if(m!==marker){var j=txt.indexOf(m,st);if(j>st&&j<en)en=j;}});if(stopW){var sw=txt.indexOf(stopW,st);if(sw>st&&sw<en)en=sw;}return txt.slice(st,en).trim();}
@@ -632,17 +687,118 @@ function LeafletMaritimeMap(props){
         try{
           setPdfMsg("Обробка "+(fIdx+1)+"/"+files.length+": "+file.name+"...");
           var text="";
-          if(/\.docx$/i.test(file.name)){
-            if(!window.JSZip)throw new Error("JSZip недоступний");
-            var zipDoc=await JSZip.loadAsync(await file.arrayBuffer()), docXmlFile=zipDoc.file("word/document.xml");
-            if(!docXmlFile)throw new Error("Файл word/document.xml не знайдено");
-            var xmlDoc=new DOMParser().parseFromString(await docXmlFile.async("string"),"application/xml"), paras=xmlDoc.getElementsByTagName("w:p"), parts=[];
-            for(var pIdx=0;pIdx<paras.length;pIdx++){var ts=paras[pIdx].getElementsByTagName("w:t"),line="";for(var k=0;k<ts.length;k++)line+=ts[k].textContent;if(line.trim())parts.push(line.trim());}
-            text=parts.join(" ");
+          if(/\.docx$/i.test(file.name) || /\.doc$/i.test(file.name)){
+            var abWord = await file.arrayBuffer();
+            var u8 = new Uint8Array(abWord);
+            // PK header → сучасний .docx (навіть якщо розширення .doc)
+            var isZip = u8.length > 4 && u8[0]===0x50 && u8[1]===0x4B;
+            // OLE/CFB magic → справжній бінарний Word 97–2003
+            var isOle = u8.length > 8 && u8[0]===0xD0 && u8[1]===0xCF && u8[2]===0x11 && u8[3]===0xE0;
+
+            if(isOle && !isZip){
+              // --- Професійний парсинг legacy .doc через @file-viewer/doc ---
+              setPdfMsg("Розпізнаю старий Word (.doc): "+file.name+"...");
+              try{
+                var msdocMod = await import("https://cdn.jsdelivr.net/npm/@file-viewer/doc@3.4.0/+esm");
+                var parseMsDoc = msdocMod.parseMsDoc || (msdocMod.default && msdocMod.default.parseMsDoc);
+                if(typeof parseMsDoc !== "function") throw new Error("parseMsDoc недоступний");
+                var parsedDoc = parseMsDoc(abWord);
+                var extractTextFromBlocks = function(blocks){
+                  var out = [];
+                  (blocks||[]).forEach(function(b){
+                    if(!b) return;
+                    if(b.type === "paragraph" && b.text) out.push(String(b.text).trim());
+                    else if(b.type === "table" && b.rows){
+                      b.rows.forEach(function(row){
+                        (row.cells||[]).forEach(function(cell){
+                          var cellTexts = [];
+                          (cell.paragraphs||[]).forEach(function(p){ if(p && p.text) cellTexts.push(String(p.text).trim()); });
+                          if(cell.blocks) cellTexts = cellTexts.concat(extractTextFromBlocks(cell.blocks).split(/\n+/).filter(Boolean));
+                          if(cellTexts.length) out.push(cellTexts.join(" "));
+                        });
+                      });
+                    }
+                  });
+                  return out.filter(Boolean).join("\n");
+                };
+                text = extractTextFromBlocks(parsedDoc && parsedDoc.blocks);
+                if(!text || text.replace(/\s+/g,"").length < 20){
+                  // fallback: HTML → plain text
+                  if(typeof msdocMod.parseMsDocToHtml === "function"){
+                    var htmlRes = await msdocMod.parseMsDocToHtml(abWord);
+                    var tmp = document.createElement("div");
+                    tmp.innerHTML = (htmlRes && htmlRes.html) || "";
+                    text = (tmp.innerText || tmp.textContent || "").replace(/\s+/g," ").trim();
+                  }
+                }
+                if(!text || text.replace(/\s+/g,"").length < 10){
+                  throw new Error("Не вдалося витягти текст із .doc");
+                }
+                setPdfMsg("Текст із .doc успішно витягнуто: "+file.name);
+              }catch(docEx){
+                console.warn("Legacy .doc parse failed:", docEx);
+                throw new Error("Не вдалося прочитати старий .doc («"+file.name+"»). "+(docEx && docEx.message ? docEx.message+" " : "")+"Збережіть файл як .docx у Word/LibreOffice і завантажте знову.");
+              }
+            } else {
+              // Сучасний .docx (або перейменований)
+              if(!window.JSZip) throw new Error("JSZip недоступний");
+              var zipDoc = await JSZip.loadAsync(abWord);
+              var docXmlFile = zipDoc.file("word/document.xml");
+              if(!docXmlFile) throw new Error("Файл word/document.xml не знайдено (можливо, пошкоджений або не Word-документ)");
+              var xmlDoc = new DOMParser().parseFromString(await docXmlFile.async("string"), "application/xml");
+              var paras = xmlDoc.getElementsByTagName("w:p"), parts = [];
+              for(var pIdx=0; pIdx<paras.length; pIdx++){
+                var ts = paras[pIdx].getElementsByTagName("w:t"), line = "";
+                for(var k=0; k<ts.length; k++) line += ts[k].textContent;
+                if(line.trim()) parts.push(line.trim());
+              }
+              text = parts.join(" ");
+            }
           } else {
             if(!window.pdfjsLib)throw new Error("PDF.js недоступний офлайн");
-            var pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-            for(var i=1;i<=pdf.numPages;i++){var p=await pdf.getPage(i),tc=await p.getTextContent();text+=tc.items.map(function(it){return it.str;}).join(" ")+"\n";}
+            var ab = await file.arrayBuffer();
+            var pdf = await pdfjsLib.getDocument({data:new Uint8Array(ab)}).promise;
+            // 1) Спочатку звичайне витягування текстового шару
+            for(var i=1;i<=pdf.numPages;i++){
+              var p = await pdf.getPage(i), tc = await p.getTextContent();
+              text += tc.items.map(function(it){return it.str;}).join(" ") + "\n";
+            }
+            // 2) Fallback на Tesseract, якщо тексту майже немає (сканований PDF)
+            var letters = (text.match(/[А-Яа-яІіЇїЄєҐґA-Za-z]/g)||[]).length;
+            var needsOcr = letters < 80 || !/канал|порт|відкрит|закрит|станом|мпрс|ампу|сулін|бистре/i.test(text);
+            if(needsOcr && window.Tesseract){
+              setPdfMsg("Мало тексту — запускаю OCR (Tesseract) для "+file.name+"...");
+              try {
+                var ocrParts = [];
+                var maxPages = Math.min(pdf.numPages, 6); // обмежуємо для швидкості
+                var worker = await Tesseract.createWorker("ukr");
+                try{
+                  for(var pi=1; pi<=maxPages; pi++){
+                    setPdfMsg("OCR стор. "+pi+"/"+maxPages+" — "+file.name);
+                    var page = await pdf.getPage(pi);
+                    var viewport = page.getViewport({scale: 2.0}); // 2x для кращої якості
+                    var canvas = document.createElement("canvas");
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+                    var ctx = canvas.getContext("2d");
+                    await page.render({canvasContext: ctx, viewport: viewport}).promise;
+                    var result = await worker.recognize(canvas);
+                    if(result && result.data && result.data.text) ocrParts.push(result.data.text);
+                    canvas.width = canvas.height = 0;
+                  }
+                } finally {
+                  await worker.terminate();
+                }
+                var ocrText = ocrParts.join("\n");
+                if((ocrText.match(/[А-Яа-яІіЇїЄєҐґ]/g)||[]).length > letters){
+                  text = ocrText;
+                  setPdfMsg("OCR завершено для "+file.name+" (використано сканований шар)");
+                }
+              } catch(ocrEx) {
+                console.warn("Tesseract OCR failed, using PDF.js text layer:", ocrEx);
+                setPdfMsg("OCR не вдався, використовую текстовий шар PDF: "+file.name);
+              }
+            }
           }
           var parsed=parsePdfText(text,file.name), entId=sess.role==="admin"?(parsed.reportType==="mprs_daily"?1:2):sess.enterpriseId, ent=db.enterprises.find(function(e){return e.id===entId;})||db.enterprises[0];
           var newRep=Object.assign({id:Date.now()+fIdx,enterpriseId:entId,status:sess.role==="admin"?"approved":"submitted",enterprise:{id:ent.id,code:ent.code,name:ent.name,shortName:ent.shortName}},parsed);
@@ -960,12 +1116,12 @@ function LeafletMaritimeMap(props){
 
       tab==="upload"&&h("div",{className:"grid lg:grid-cols-12 gap-6 items-start"},
         !editingRepId&&h("div",{className:"lg:col-span-4 card p-6 space-y-4"},
-          h("h3",{className:"text-sm font-bold text-[#0c2340]"},"Пакетне завантаження PDF / Word (.docx)"),
+          h("h3",{className:"text-sm font-bold text-[#0c2340]"},"Пакетне завантаження PDF / Word (.docx, .doc)"),
           h("label",{onDragOver:function(e){e.preventDefault();},onDrop:function(e){e.preventDefault();handleFiles(e.dataTransfer.files);},className:"block border-2 border-dashed border-slate-300 hover:border-[#0c2340] rounded-xl p-8 text-center cursor-pointer bg-slate-50/70"},
             h("div",{className:"text-2xl mb-2"},"📄"),
-            h("div",{className:"text-xs font-bold text-[#0c2340]"},"Перетягніть PDF або Word (.docx) сюди чи натисніть"),
+            h("div",{className:"text-xs font-bold text-[#0c2340]"},"Перетягніть PDF або Word (.docx / .doc) сюди чи натисніть"),
             h("div",{className:"text-[11px] text-slate-500 mt-1"},"Автоматичний парсинг МПРС (+ Додаток) та АМПУ із записом у Supabase"),
-            h("input",{type:"file",multiple:true,accept:".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document",onChange:function(e){handleFiles(e.target.files);},className:"hidden"})
+            h("input",{type:"file",multiple:true,accept:".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document",onChange:function(e){handleFiles(e.target.files);},className:"hidden"})
           ),
           pdfMsg&&h("div",{className:"p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800"},pdfMsg)
         ),
