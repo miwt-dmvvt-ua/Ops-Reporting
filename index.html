@@ -169,6 +169,53 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
   function toCsv(headers, rows){ var esc=function(v){var s=v==null?"":String(v);return /[",\n;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}; return [headers.map(esc).join(",")].concat(rows.map(function(r){return r.map(esc).join(",");})).join("\n"); }
   function dlFile(name, content, type){ var a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([content],{type:type||"text/plain;charset=utf-8"})); a.download=name; a.click(); }
   function normDateStr(v){ if(!v)return ""; var s=String(v).trim(), m=s.match(/(\d{2})\.(\d{2})\.(\d{4})/); return m?(m[3]+"-"+m[2]+"-"+m[1]):s.slice(0,10); }
+  function xmlEsc(v){return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+  async function downloadDocxFromHtml(filename,html){
+    if(!window.JSZip)throw new Error("Бібліотека DOCX недоступна. Перевірте підключення до CDN.");
+    var parsed=new DOMParser().parseFromString('<html><body>'+html+'</body></html>','text/html'),zip=new JSZip(),imageRels=[],imageCount=0;
+    function xmlEsc(v){return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+    function run(text,bold){return '<w:r>'+(bold?'<w:rPr><w:b/></w:rPr>':'')+'<w:t xml:space="preserve">'+xmlEsc(text)+'</w:t></w:r>';}
+    function para(text,bold){return '<w:p><w:pPr><w:spacing w:after="100"/></w:pPr>'+run(text,bold)+'</w:p>';}
+    function imageParagraph(img){
+      var src=img.getAttribute('src')||'',m=src.match(/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/i);if(!m)return para('[Зображення недоступне у вихідному форматі]',false);
+      imageCount++;var ext=m[1].toLowerCase()==='jpeg'?'jpg':'png',rid='rIdImg'+imageCount,name='image'+imageCount+'.'+ext;
+      var binary=atob(m[2]),bytes=new Uint8Array(binary.length);for(var i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      zip.folder('word').folder('media').file(name,bytes);imageRels.push({id:rid,target:'media/'+name,ext:ext});
+      return '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="100" w:after="160"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="5900000" cy="2100000"/><wp:docPr id="'+imageCount+'" name="'+name+'"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+imageCount+'" name="'+name+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5900000" cy="2100000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+    }
+    function tableXml(el){
+      var rows=Array.from(el.querySelectorAll(':scope > tbody > tr, :scope > thead > tr, :scope > tr')).map(function(tr){
+        var cells=Array.from(tr.children).map(function(td){var txt=(td.innerText||td.textContent||'').replace(/\s+/g,' ').trim();return '<w:tc><w:tcPr><w:tcW w:w="2400" w:type="auto"/></w:tcPr>'+para(txt,td.tagName==='TH'||!!td.querySelector('b,strong'))+'</w:tc>';}).join('');
+        return '<w:tr>'+cells+'</w:tr>';
+      }).join('');
+      return '<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="6" w:color="7F8C99"/><w:left w:val="single" w:sz="6" w:color="7F8C99"/><w:bottom w:val="single" w:sz="6" w:color="7F8C99"/><w:right w:val="single" w:sz="6" w:color="7F8C99"/><w:insideH w:val="single" w:sz="4" w:color="B8C2CC"/><w:insideV w:val="single" w:sz="4" w:color="B8C2CC"/></w:tblBorders></w:tblPr>'+rows+'</w:tbl>';
+    }
+    function convert(el){
+      if(el.nodeType===3){var tx=(el.nodeValue||'').trim();return tx?para(tx,false):'';}
+      if(el.nodeType!==1)return '';
+      if(el.tagName==='IMG')return imageParagraph(el);
+      if(el.tagName==='TABLE')return tableXml(el);
+      var blockTags=['DIV','P','H1','H2','H3','H4','LI'];
+      if(blockTags.indexOf(el.tagName)>=0){
+        var hasBlocks=Array.from(el.children).some(function(c){return ['TABLE','DIV','P','IMG','H1','H2','H3','H4','LI','IMG'].indexOf(c.tagName)>=0;});
+        if(hasBlocks){var out='';Array.from(el.childNodes).forEach(function(c){out+=convert(c);});return out;}
+        var txt=(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();return txt?para(txt,/^(H[1-4])$/.test(el.tagName)||!!el.querySelector('b,strong')):'';
+      }
+      var nested='';Array.from(el.childNodes).forEach(function(c){nested+=convert(c);});return nested;
+    }
+    var bodyXml='';Array.from(parsed.body.childNodes).forEach(function(n){bodyXml+=convert(n);});
+    var landscape=/Executive/i.test(filename),pageSize=landscape?'<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>':'<w:pgSz w:w="11906" w:h="16838"/>',doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+bodyXml+'<w:sectPr>'+pageSize+'<w:pgMar w:top="1020" w:right="1020" w:bottom="1020" w:left="1134" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>';
+    var contentTypes='<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>';
+    if(imageRels.some(function(x){return x.ext==='png';}))contentTypes+='<Default Extension="png" ContentType="image/png"/>';
+    if(imageRels.some(function(x){return x.ext==='jpg';}))contentTypes+='<Default Extension="jpg" ContentType="image/jpeg"/>';
+    contentTypes+='<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+    zip.file('[Content_Types].xml',contentTypes);
+    zip.folder('_rels').file('.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+    var relXml='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+imageRels.map(function(x){return '<Relationship Id="'+x.id+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="'+x.target+'"/>';}).join('')+'</Relationships>';
+    zip.folder('word').folder('_rels').file('document.xml.rels',relXml);zip.folder('word').file('document.xml',doc);
+    var blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});dlFile(filename.replace(/\.doc$/i,'').replace(/\.docx$/i,'')+'.docx',blob,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  }
+
 
   function findRepForDate(reps, type, targetDate){
     var dmy = targetDate.split("-").reverse().join(".");
@@ -242,7 +289,7 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
       body = '<div style="text-align:center;font-weight:bold;font-size:13pt">'+escHtml(rep.enterprise?.name||rep.enterprise?.shortName||"")+'</div><div style="text-align:center;margin:6pt 0 12pt 0"><b>'+escHtml(rep.title)+'</b><br/>Станом на '+escHtml(rep.reportTime)+' '+escHtml(dmy)+'</div><table style="width:100%;border-collapse:collapse;font-size:11pt"><tr><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9">Показник</th><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9;width:18%">За добу</th><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9;width:18%">Накопичувально</th><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9">Примітка</th></tr>'+cFields.map(function(f){return '<tr><td style="border:1pt solid #000;padding:4pt 6pt">'+escHtml(f.label)+'</td><td style="border:1pt solid #000;padding:4pt 6pt;text-align:center">'+escHtml(f.daily)+'</td><td style="border:1pt solid #000;padding:4pt 6pt;text-align:center">'+escHtml(f.total)+'</td><td style="border:1pt solid #000;padding:4pt 6pt">'+escHtml(f.note)+'</td></tr>';}).join("")+'</table><p style="margin-top:10pt">'+escHtml(rep.summaryNotes||"")+'</p><p style="margin-top:14pt"><b>Відповідальний:</b> '+escHtml(rep.dispatcherName||"")+'</p>';
     }
     var docHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page{size:A4;margin:1.8cm 1.8cm 1.8cm 2cm}body{font-family:"Times New Roman",serif;font-size:11.5pt;line-height:1.25;color:#000}</style></head><body>'+body+'</body></html>';
-    dlFile((rep.enterprise?.code||"REPORT")+"_"+normDateStr(rep.reportDate)+".doc","\uFEFF"+docHtml,"application/msword;charset=utf-8");
+    downloadDocxFromHtml((rep.enterprise?.code||"REPORT")+"_"+normDateStr(rep.reportDate)+".docx",body).catch(function(e){alert("Не вдалося сформувати DOCX: "+e.message);});
   }
 
   function exportExecutiveWord(db, mode, targetDate, dateFrom, dateTo, entId){
@@ -291,17 +338,30 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     }
     var footers='<div style="mso-element:footer" id="ff1"><p class="MsoFooter" style="margin:0;font-size:8.5pt;color:#64748b">Система оперативної морської звітності Ops-Reporting · Департамент морського та внутрішнього водного транспорту</p></div><div style="mso-element:footer" id="f1"><table style="width:100%;border-collapse:collapse;border-top:1pt solid #c59b27"><tr><td style="padding-top:4pt;font-size:8.5pt;color:#475569">Міністерство з відновлення, інфраструктури та транспорту України · Департамент морського та внутрішнього водного транспорту</td><td style="padding-top:4pt;font-size:9pt;color:#0c2340;font-weight:bold;text-align:right">Сторінка <!--[if supportFields]><span style="mso-element:field-begin"></span> PAGE <span style="mso-element:field-separator"></span><![endif]-->2<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]--> з <!--[if supportFields]><span style="mso-element:field-begin"></span> NUMPAGES <span style="mso-element:field-separator"></span><![endif]-->3<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]--></td></tr></table></div>';
     var doc='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page Section1{size:29.7cm 21.0cm;mso-page-orientation:landscape;margin:1.3cm 1.4cm 1.6cm 1.4cm;mso-title-page:yes;mso-footer:f1;mso-first-footer:ff1}div.Section1{page:Section1}body{font-family:"Times New Roman",serif;font-size:10.5pt;color:#0f172a;line-height:1.25}</style></head><body><div class="Section1">'+html+footers+'</div></body></html>';
-    dlFile("Ops-Reporting_Executive_"+(mode==="date"?targetDate:(dateFrom+"_"+dateTo))+".doc","\uFEFF"+doc,"application/msword;charset=utf-8");
+    downloadDocxFromHtml("Ops-Reporting_Executive_"+(mode==="date"?targetDate:(dateFrom+"_"+dateTo))+".docx",html+footers).catch(function(e){alert("Не вдалося сформувати DOCX: "+e.message);});
   }
 
-  function exportZip1(){
-    var s=null;try{s=JSON.parse(sessionStorage.getItem(SESS_KEY));}catch(e){}
-    if(!s||s.role!=="admin"||!window.JSZip)return;
-    var db=loadDb(),zip=new JSZip();
-    zip.file("reports_full.json",JSON.stringify(db,null,2));
-    zip.file("seed_current_data.sql",db.reports.map(function(r){return "INSERT INTO ops_reporting.operational_reports (id, enterprise_id, report_type, report_date, report_time, title, status, summary_notes) VALUES ("+[r.id,r.enterpriseId,escSql(r.reportType),escSql(r.reportDate),escSql(r.reportTime),escSql(r.title),escSql(r.status),escSql(r.summaryNotes)].join(", ")+") ON CONFLICT DO NOTHING;";}).join("\n"));
-    zip.file("reports_summary.csv","\uFEFF"+toCsv(["id","enterprise_id","report_type","report_date","report_time","title","status"],db.reports.map(function(r){return[r.id,r.enterpriseId,r.reportType,r.reportDate,r.reportTime,r.title,r.status];})));
-    zip.generateAsync({type:"blob"}).then(function(blob){dlFile("Ops-Reporting_zip1_"+new Date().toISOString().slice(0,10)+".zip",blob,"application/zip");});
+  async function exportZip1(){
+    var sess0=null;try{sess0=JSON.parse(sessionStorage.getItem(SESS_KEY));}catch(e){}
+    if(!sess0||sess0.role!=="admin"||!window.JSZip)return;
+    var db=loadDb(),zip=new JSZip(),safeEnterprises=(db.enterprises||[]).map(function(e){var x=Object.assign({},e);delete x.pass;delete x.access_passcode_hash;return x;}),snapshot={exported_at:new Date().toISOString(),reports:db.reports||[],enterprises:safeEnterprises};
+    var sb=getSupabaseClient();
+    if(sb){
+      var names=["projects","project_milestones","project_tasks","project_documents","project_comments","proposals","proposal_comments","proposal_status_history","reporting_schedule","audit_events"];
+      for(var i=0;i<names.length;i++){
+        var q=await sb.from(names[i]).select("*");
+        if(q.error){zip.file("backup_warnings.txt",(zip.file("backup_warnings.txt")?"":"Не всі таблиці вдалося експортувати. Перевірте права доступу та застосування міграції V2.\n")+names[i]+": "+q.error.message+"\n");}
+        else snapshot[names[i]]=q.data||[];
+      }
+    }else{
+      zip.file("backup_warnings.txt","Supabase не підключено. Архів містить лише локальний кеш звітів/підприємств; це не повна резервна копія серверної БД.\n");
+    }
+    zip.file("backup_full.json",JSON.stringify(snapshot,null,2));
+    zip.file("reports_full.json",JSON.stringify(snapshot,null,2));
+    zip.file("seed_current_data.sql",(db.reports||[]).map(function(r){return "INSERT INTO ops_reporting.operational_reports (id, enterprise_id, report_type, report_date, report_time, title, status, summary_notes) VALUES ("+[r.id,r.enterpriseId,escSql(r.reportType),escSql(r.reportDate),escSql(r.reportTime),escSql(r.title),escSql(r.status),escSql(r.summaryNotes)].join(", ")+") ON CONFLICT DO NOTHING;";}).join("\n"));
+    zip.file("reports_summary.csv","\uFEFF"+toCsv(["id","enterprise_id","report_type","report_date","report_time","title","status"],(db.reports||[]).map(function(r){return[r.id,r.enterpriseId,r.reportType,r.reportDate,r.reportTime,r.title,r.status];})));
+    zip.file("README_BACKUP.txt","Ops-Reporting V2 backup\nExported: "+snapshot.exported_at+"\nThis is a logical JSON/CSV export, not a database-native physical backup. Verify completeness and perform a restore drill in a separate test database.\n");
+    var blob=await zip.generateAsync({type:"blob"});dlFile("Ops-Reporting_V2_backup_"+new Date().toISOString().slice(0,10)+".zip",blob,"application/zip");
   }
   $("exportZipBtn").onclick=exportZip1;
 
@@ -553,6 +613,17 @@ function LeafletMaritimeMap(props){
     var _newEntPass=React.useState({}),newEntPass=_newEntPass[0],setNewEntPass=_newEntPass[1];
     var _adminMsg=React.useState(""),adminMsg=_adminMsg[0],setAdminMsg=_adminMsg[1];
     var _newEnt=React.useState({code:"",shortName:"",name:"",category:"custom",pass:""}),newEnt=_newEnt[0],setNewEnt=_newEnt[1];
+    var _projects=React.useState([]),projects=_projects[0],setProjects=_projects[1];
+    var _proposals=React.useState([]),proposals=_proposals[0],setProposals=_proposals[1];
+    var _auditEvents=React.useState([]),auditEvents=_auditEvents[0],setAuditEvents=_auditEvents[1];
+    var _reportSchedules=React.useState([]),reportSchedules=_reportSchedules[0],setReportSchedules=_reportSchedules[1];
+    var _scheduleDraft=React.useState({title:"",report_type:"mprs_daily",frequency:"daily",responsible:""}),scheduleDraft=_scheduleDraft[0],setScheduleDraft=_scheduleDraft[1];
+    var _projectDraft=React.useState({name:"",description:"",objective:"",responsible:"",start_date:"",end_date:"",budget:"",funding_source:"",status:"draft"}),projectDraft=_projectDraft[0],setProjectDraft=_projectDraft[1];
+    var _proposalDraft=React.useState({title:"",justification:"",expected_effect:"",resources:"",due_date:"",status:"submitted",project_id:""}),proposalDraft=_proposalDraft[0],setProposalDraft=_proposalDraft[1];
+    var _editingProjectId=React.useState(null),editingProjectId=_editingProjectId[0],setEditingProjectId=_editingProjectId[1];
+    var _editingProposalId=React.useState(null),editingProposalId=_editingProposalId[0],setEditingProposalId=_editingProposalId[1];
+    var _moduleMsg=React.useState(""),moduleMsg=_moduleMsg[0],setModuleMsg=_moduleMsg[1];
+
     var _editSchemaEntId=React.useState(null),editSchemaEntId=_editSchemaEntId[0],setEditSchemaEntId=_editSchemaEntId[1];
     var _schemaDraft=React.useState([]),schemaDraft=_schemaDraft[0],setSchemaDraft=_schemaDraft[1];
     var _editingRepId=React.useState(null),editingRepId=_editingRepId[0],setEditingRepId=_editingRepId[1];
@@ -573,6 +644,14 @@ function LeafletMaritimeMap(props){
       try{
         var entRes=await sb.from("enterprises").select("*").order("id",{ascending:true}); if(entRes.error)throw entRes.error;
         var repRes=await sb.from("operational_reports").select("*, enterprise:enterprises(id,code,name,short_name,category), mprs_indicators(*), port_statuses(*), canal_statuses(*), security_incidents(*)").order("report_date",{ascending:false}).order("id",{ascending:false}); if(repRes.error)throw repRes.error;
+        var projRes=await sb.from("projects").select("*").order("created_at",{ascending:false});
+        var propRes=await sb.from("proposals").select("*").order("created_at",{ascending:false});
+        var auditRes=await sb.from("audit_events").select("*").order("changed_at",{ascending:false}).limit(200);
+        var schedRes=await sb.from("reporting_schedule").select("*").order("created_at",{ascending:false});
+        if(!projRes.error)setProjects(projRes.data||[]); else setModuleMsg("Модулі проєктів очікують застосування SQL-пакета V2.");
+        if(!propRes.error)setProposals(propRes.data||[]); else setModuleMsg("Модулі пропозицій очікують застосування SQL-пакета V2.");
+        if(!auditRes.error)setAuditEvents(auditRes.data||[]);
+        if(!schedRes.error)setReportSchedules(schedRes.data||[]);
         var entMap={}, mappedEnts=(entRes.data||[]).map(function(e){entMap[e.id]=e;return{id:e.id,code:e.code,name:e.name,shortName:e.short_name,category:e.category,description:e.description,isActive:e.is_active,pass:e.access_passcode_hash||null,hasPasscode:Boolean(e.access_passcode_hash),formSchema:e.form_schema||null};});
         var mappedReps=(repRes.data||[]).map(function(r){return mapReport(r,entMap);}), next={adminPass:ADMIN_PASS_HASH,enterprises:mappedEnts.length?mappedEnts:db.enterprises,reports:mappedReps};
         saveDb(next); setDb(next);
@@ -619,6 +698,24 @@ function LeafletMaritimeMap(props){
 
     $("authActionBtn").onclick=function(){sessionStorage.removeItem(SESS_KEY);setSess(null);setTab("overview");setEditingRepId(null);};
 
+    async function createProject(){
+      if(!projectDraft.name.trim()){setModuleMsg("Вкажіть назву проєкту.");return;}
+      var entId=sess.role==="enterprise"?sess.enterpriseId:Number(projectDraft.enterprise_id||db.enterprises[0]?.id);
+      var payload={enterprise_id:entId,name:projectDraft.name.trim(),description:projectDraft.description,objective:projectDraft.objective,responsible:projectDraft.responsible,start_date:projectDraft.start_date||null,end_date:projectDraft.end_date||null,budget:projectDraft.budget?Number(projectDraft.budget):null,funding_source:projectDraft.funding_source,status:projectDraft.status};
+      var sb=getSupabaseClient();if(!sb){setModuleMsg("Немає з'єднання з Supabase: проєкт не збережено на сервері.");return;}
+      var r=editingProjectId?await sb.from("projects").update(Object.assign({},payload,{updated_at:new Date().toISOString()})).eq("id",editingProjectId).select().single():await sb.from("projects").insert(payload).select().single();if(r.error){setModuleMsg("Не збережено: "+r.error.message);return;}setProjects(editingProjectId?projects.map(function(x){return x.id===editingProjectId?r.data:x;}):[r.data].concat(projects));setEditingProjectId(null);setProjectDraft({name:"",description:"",objective:"",responsible:"",start_date:"",end_date:"",budget:"",funding_source:"",status:"draft"});setModuleMsg("Проєкт збережено на сервері.");
+    }
+    async function createProposal(){
+      if(!proposalDraft.title.trim()||!proposalDraft.justification.trim()){setModuleMsg("Для пропозиції потрібні назва та обґрунтування.");return;}
+      var entId=sess.role==="enterprise"?sess.enterpriseId:Number(proposalDraft.enterprise_id||db.enterprises[0]?.id);
+      var payload={enterprise_id:entId,project_id:proposalDraft.project_id?Number(proposalDraft.project_id):null,title:proposalDraft.title.trim(),justification:proposalDraft.justification,expected_effect:proposalDraft.expected_effect,resources:proposalDraft.resources,due_date:proposalDraft.due_date||null,status:proposalDraft.status,author_role:sess.role};
+      var sb=getSupabaseClient();if(!sb){setModuleMsg("Немає з'єднання з Supabase: пропозицію не збережено на сервері.");return;}
+      var r=editingProposalId?await sb.from("proposals").update(Object.assign({},payload,{updated_at:new Date().toISOString()})).eq("id",editingProposalId).select().single():await sb.from("proposals").insert(payload).select().single();if(r.error){setModuleMsg("Не збережено: "+r.error.message);return;}setProposals(editingProposalId?proposals.map(function(x){return x.id===editingProposalId?r.data:x;}):[r.data].concat(proposals));setEditingProposalId(null);setProposalDraft({title:"",justification:"",expected_effect:"",resources:"",due_date:"",status:"submitted",project_id:""});setModuleMsg("Пропозицію збережено на сервері.");
+    }
+    async function updateModuleStatus(table,id,status){var sb=getSupabaseClient();if(!sb){setModuleMsg("Немає з'єднання з Supabase.");return;}var r=await sb.from(table).update({status:status,updated_at:new Date().toISOString()}).eq("id",id).select().single();if(r.error){setModuleMsg("Статус не змінено: "+r.error.message);return;}if(table==="projects")setProjects(projects.map(function(x){return x.id===id?r.data:x;}));else setProposals(proposals.map(function(x){return x.id===id?r.data:x;}));setModuleMsg("Статус підтверджено сервером.");}
+    async function deleteModuleRecord(table,id){if(!confirm("Видалити запис? Дію буде зафіксовано в журналі аудиту."))return;var sb=getSupabaseClient();if(!sb){setModuleMsg("Немає з'єднання з Supabase.");return;}var r=await sb.from(table).delete().eq("id",id);if(r.error){setModuleMsg("Видалення не виконано: "+r.error.message);return;}if(table==="projects")setProjects(projects.filter(function(x){return x.id!==id;}));else setProposals(proposals.filter(function(x){return x.id!==id;}));setModuleMsg("Видалення підтверджено сервером.");}
+    async function createSchedule(){var entId=sess.role==="enterprise"?sess.enterpriseId:Number(scheduleDraft.enterprise_id||db.enterprises[0]?.id);if(!scheduleDraft.title.trim()){setModuleMsg("Вкажіть назву правила календаря.");return;}var sb=getSupabaseClient();if(!sb){setModuleMsg("Немає з'єднання з Supabase.");return;}var r=await sb.from("reporting_schedule").insert({enterprise_id:entId,title:scheduleDraft.title.trim(),report_type:scheduleDraft.report_type,frequency:scheduleDraft.frequency,responsible:scheduleDraft.responsible,due_rule:{day_of_month:1},is_active:true}).select().single();if(r.error){setModuleMsg("Правило календаря не збережено: "+r.error.message);return;}setReportSchedules([r.data].concat(reportSchedules));setScheduleDraft({title:"",report_type:"mprs_daily",frequency:"daily",responsible:""});setModuleMsg("Правило календаря збережено на сервері.");}
+
     async function persistReportToSupabase(rep,isUpdate){
       var targetEnt=db.enterprises.find(function(e){return String(e.id)===String(rep.enterpriseId);});
       if(!targetEnt) throw new Error("Не знайдено підприємство для звіту.");
@@ -626,7 +723,7 @@ function LeafletMaritimeMap(props){
       if((rep.reportType==="mprs_daily"&&targetProfile!=="mprs")||(rep.reportType==="ampu_bulletin"&&targetProfile!=="ampu")) throw new Error("Невідповідність типу звіту та підприємства. МПРС може подавати лише добовий звіт МПРС, АМПУ — лише бюлетень АМПУ.");
       if(rep.reportType==="mprs_daily"&&((rep.portStatuses||[]).length||(rep.canalStatuses||[]).length||(rep.securityIncidents||[]).length)) throw new Error("Звіт МПРС не може містити портові статуси або інциденти АМПУ.");
       if(rep.reportType==="ampu_bulletin"&&(rep.mprsIndicators||[]).length) throw new Error("Бюлетень АМПУ не може містити показники МПРС.");
-      var sb=getSupabaseClient(); if(!sb)return{savedToSb:false,report:rep};
+      var sb=getSupabaseClient(); if(!sb) throw new Error("Supabase не підключено. Звіт не збережено на сервері; локальний режим не приймає цю операцію як успішну.");
       var payload={enterprise_id:rep.enterpriseId,report_type:rep.reportType,report_date:rep.reportDate,report_time:rep.reportTime,period_start:rep.periodStart||null,period_end:rep.periodEnd||null,title:rep.title,dispatcher_name:rep.dispatcherName||null,source_filename:rep.sourceFilename||null,status:rep.status,units_on_duty:rep.unitsOnDuty??null,units_total:rep.unitsTotal??null,summary_notes:rep.summaryNotes||null,raw_payload:rep.rawPayload||null};
       var rid=rep.id;
       if(!isUpdate){
@@ -642,23 +739,23 @@ function LeafletMaritimeMap(props){
           if(fQ.data&&fQ.data.length) throw new Error("Файл «"+rep.sourceFilename+"» вже завантажено раніше (ID #"+fQ.data[0].id+").");
         }
       }
-      if(isUpdate){
-        payload.updated_at=new Date().toISOString();
-        var upd=await sb.from("operational_reports").update(payload).eq("id",rid).select().single(); if(upd.error)throw upd.error;
-        await sb.from("mprs_indicators").delete().eq("report_id",rid); await sb.from("port_statuses").delete().eq("report_id",rid); await sb.from("canal_statuses").delete().eq("report_id",rid); await sb.from("security_incidents").delete().eq("report_id",rid);
-      } else {
-        var insRep=await sb.from("operational_reports").insert(payload).select().single(); if(insRep.error)throw insRep.error; rid=insRep.data.id;
-      }
-      if(rep.mprsIndicators?.length){var r1=await sb.from("mprs_indicators").insert(rep.mprsIndicators.map(function(i){return{report_id:rid,indicator_order:i.indicatorOrder,indicator_code:i.indicatorCode,indicator_name:i.indicatorName,daily_count:i.dailyCount,ytd_count:i.ytdCount,has_appendix:Boolean(i.hasAppendix)};}));if(r1.error)throw r1.error;}
-      if(rep.portStatuses?.length){var r2=await sb.from("port_statuses").insert(rep.portStatuses.map(function(p){return{report_id:rid,port_name:p.portName,power_status:p.powerStatus,power_details:p.powerDetails,incidents_summary:p.incidentsSummary,has_incident:Boolean(p.hasIncident),operational_mode:p.operationalMode};}));if(r2.error)throw r2.error;}
-      if(rep.canalStatuses?.length){var r3=await sb.from("canal_statuses").insert(rep.canalStatuses.map(function(c){return{report_id:rid,canal_name:c.canalName,is_open:Boolean(c.isOpen),status_text:c.statusText,reason:c.reason};}));if(r3.error)throw r3.error;}
-      if(rep.securityIncidents?.length){var r4=await sb.from("security_incidents").insert(rep.securityIncidents.map(function(x){return{report_id:rid,enterprise_id:rep.enterpriseId,port_or_area:x.portOrArea,incident_time:x.incidentTime,category:x.category,severity:x.severity,description:x.description,resolution:x.resolution,casualties:x.casualties||0};}));if(r4.error)throw r4.error;}
-      return{savedToSb:true,report:Object.assign({},rep,{id:rid})};
+      payload.id=isUpdate?rid:undefined;
+      var children={
+        mprs_indicators:(rep.mprsIndicators||[]).map(function(i){return{indicator_order:i.indicatorOrder,indicator_code:i.indicatorCode,indicator_name:i.indicatorName,daily_count:i.dailyCount,ytd_count:i.ytdCount,has_appendix:Boolean(i.hasAppendix)};}),
+        port_statuses:(rep.portStatuses||[]).map(function(p){return{port_name:p.portName,power_status:p.powerStatus,power_details:p.powerDetails,incidents_summary:p.incidentsSummary,has_incident:Boolean(p.hasIncident),operational_mode:p.operationalMode};}),
+        canal_statuses:(rep.canalStatuses||[]).map(function(c){return{canal_name:c.canalName,is_open:Boolean(c.isOpen),status_text:c.statusText,reason:c.reason};}),
+        security_incidents:(rep.securityIncidents||[]).map(function(x){return{port_or_area:x.portOrArea,incident_time:x.incidentTime,category:x.category,severity:x.severity,description:x.description,resolution:x.resolution,casualties:x.casualties||0};})
+      };
+      var saved=await sb.rpc("save_operational_report",{p_report:payload,p_is_update:Boolean(isUpdate),p_children:children});
+      if(saved.error)throw new Error("Транзакційне збереження не виконано. Перевірте застосування supabase/001_ops_reporting_v2.sql: "+saved.error.message);
+      var savedId=saved.data&&saved.data.id?saved.data.id:(saved.data&&saved.data[0]&&saved.data[0].id);
+      if(!savedId)throw new Error("Сервер не повернув ідентифікатор збереженого звіту.");
+      return{savedToSb:true,report:Object.assign({},rep,{id:savedId})};
     }
 
     if(!sess){
       return h("div",{id:"tabPanel",className:"max-w-md mx-auto card overflow-hidden my-6"},
-        h("div",{className:"bg-[#0c2340] text-white px-6 py-4 border-b-2 border-[#c59b27] flex justify-between items-center"},h("h2",{className:"text-base font-bold"},"Вхід у Ops-Reporting"),h("span",{className:"text-[11px] font-mono text-[#f3d06b]"},"⚓ v3.7")),
+        h("div",{className:"bg-[#0c2340] text-white px-6 py-4 border-b-2 border-[#c59b27] flex justify-between items-center"},h("h2",{className:"text-base font-bold"},"Вхід у Ops-Reporting"),h("span",{className:"text-[11px] font-mono text-[#f3d06b]"},"⚓ V2.0")),
         h("div",{className:"p-6 space-y-4"},
           h("div",{className:"text-[11px] font-mono text-slate-500"},syncStatus),
           h("div",{className:"grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg text-xs font-semibold"},
@@ -706,7 +803,7 @@ function LeafletMaritimeMap(props){
 
             if(isOle && !isZip){
               // --- Професійний парсинг legacy .doc через @file-viewer/doc ---
-              setPdfMsg("Розпізнаю старий Word (.doc): "+file.name+"...");
+              setPdfMsg("Розпізнаю старий Word (.docx): "+file.name+"...");
               try{
                 var msdocMod = await import("https://cdn.jsdelivr.net/npm/@file-viewer/doc@3.4.0/+esm");
                 var parseMsDoc = msdocMod.parseMsDoc || (msdocMod.default && msdocMod.default.parseMsDoc);
@@ -850,7 +947,7 @@ function LeafletMaritimeMap(props){
     var cSulina=findCanal("Суліна"), cBystre=findCanal("Бистре"), cCorr=findCanal("коридор"), cBdlk=findCanal("Бузько");
     var visiblePorts=(latestAmpu?.portStatuses||[]).filter(function(p){return portStatusFilter==="all"||p.powerStatus===portStatusFilter;});
     var trendButtons=[["line","Line"],["bar","Bar"],["area","Area"],["scatter","Scatter"]], distButtons=[["donut","Donut"],["pie","Pie"],["bar","Bar"],["radar","Radar"],["radial","Radial"],["treemap","Treemap"]];
-    var navTabs=[["overview","📊 Огляд та аналітика"],["calendar","📅 Календар звітів"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"]]:[]).concat(sess.role==="admin"?[["admin","🛡 Адміністрування"]]:[]);
+    var navTabs=[["overview","📊 Огляд та аналітика"],["calendar","📅 Календар звітів"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"],["projects","📁 Проєкти"],["proposals","💡 Пропозиції"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"]]:[]).concat(sess.role==="admin"?[["audit","🧾 Журнал подій"],["admin","🛡 Адміністрування"]]:[]);
 
     var topologyWidget=latestAmpu&&h("div",{className:"card p-5"},
       h("div",{className:"flex flex-wrap items-center justify-between gap-2 mb-3"},
@@ -929,6 +1026,59 @@ function LeafletMaritimeMap(props){
     );
 
     var repApp=selectedReport?.rawPayload?.appendix||null, repCustomFields=selectedReport?.rawPayload?.customFields||[];
+    var auditPanel=h("div",{className:"card p-5 space-y-3"},h("div",{className:"flex items-center justify-between gap-2"},h("h3",{className:"font-bold text-[#0c2340]"},"Журнал аудиту · останні 200 подій"),h("button",{className:"px-3 py-1.5 border rounded-lg text-xs font-bold",onClick:syncFromSupabase},"Оновити")),h("div",{className:"overflow-x-auto"},h("table",{className:"w-full text-left text-xs"},h("thead",null,h("tr",{className:"border-b text-slate-500"},h("th",{className:"p-2"},"Час"),h("th",{className:"p-2"},"Об'єкт"),h("th",{className:"p-2"},"ID"),h("th",{className:"p-2"},"Дія"))),h("tbody",{className:"divide-y"},auditEvents.map(function(x){return h("tr",{key:x.id},h("td",{className:"p-2 whitespace-nowrap"},new Date(x.changed_at).toLocaleString("uk-UA")),h("td",{className:"p-2"},x.entity_table),h("td",{className:"p-2 font-mono"},x.entity_id),h("td",{className:"p-2"},x.action));})))));
+    var visibleProjects=projects.filter(function(x){return sess.role==="admin"||String(x.enterprise_id)===String(sess.enterpriseId);});
+    var visibleProposals=proposals.filter(function(x){return sess.role==="admin"||String(x.enterprise_id)===String(sess.enterpriseId);});
+    var projectsPanel=h("div",{className:"space-y-5"},
+      h("div",{className:"card p-5 space-y-3"},
+        h("div",{className:"font-bold text-[#0c2340]"},"Реєстр проєктів"),
+        moduleMsg&&h("p",{className:"text-xs text-sky-700"},moduleMsg),
+        h("div",{className:"grid md:grid-cols-2 gap-2"},
+          sess.role==="admin"&&h("select",{className:"border rounded-lg p-2 text-sm",value:projectDraft.enterprise_id||String(db.enterprises[0]?.id||""),onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{enterprise_id:e.target.value}));}},db.enterprises.map(function(e){return h("option",{key:e.id,value:String(e.id)},e.shortName);})),
+          h("input",{className:"border rounded-lg p-2 text-sm",placeholder:"Назва проєкту *",value:projectDraft.name,onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{name:e.target.value}));}}),
+          h("input",{className:"border rounded-lg p-2 text-sm",placeholder:"Відповідальний",value:projectDraft.responsible,onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{responsible:e.target.value}));}}),
+          h("input",{type:"date",className:"border rounded-lg p-2 text-sm",value:projectDraft.start_date,onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{start_date:e.target.value}));}}),
+          h("input",{type:"date",className:"border rounded-lg p-2 text-sm",value:projectDraft.end_date,onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{end_date:e.target.value}));}}),
+          h("input",{className:"border rounded-lg p-2 text-sm",placeholder:"Бюджет",value:projectDraft.budget,onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{budget:e.target.value}));}}),
+          h("input",{className:"border rounded-lg p-2 text-sm",placeholder:"Джерело фінансування",value:projectDraft.funding_source,onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{funding_source:e.target.value}));}})
+        ),
+        h("textarea",{className:"border rounded-lg p-2 text-sm w-full",placeholder:"Опис та мета проєкту",value:projectDraft.description,onChange:function(e){setProjectDraft(Object.assign({},projectDraft,{description:e.target.value,objective:e.target.value}));}}),
+        h("div",{className:"flex gap-2"},h("button",{onClick:createProject,className:"px-4 py-2 rounded-lg bg-[#0c2340] text-white text-xs font-bold"},editingProjectId?"Зберегти зміни":"Створити проєкт"),editingProjectId&&h("button",{onClick:function(){setEditingProjectId(null);setProjectDraft({name:"",description:"",objective:"",responsible:"",start_date:"",end_date:"",budget:"",funding_source:"",status:"draft"});},className:"px-4 py-2 rounded-lg border text-xs font-bold"},"Скасувати"))
+      ),
+      h("div",{className:"grid md:grid-cols-2 xl:grid-cols-3 gap-3"},visibleProjects.map(function(x){
+        return h("div",{key:x.id,className:"card p-4 space-y-2"},
+          h("div",{className:"font-bold text-sm text-[#0c2340]"},x.name),
+          h("p",{className:"text-xs text-slate-600"},x.description||x.objective||"Без опису"),
+          h("div",{className:"text-xs text-slate-500"},(x.start_date||"—")+" → "+(x.end_date||"—")+" · "+(x.responsible||"Відповідальний не визначений")),
+          h("div",{className:"flex items-center justify-between gap-2"},
+            h("span",{className:"text-xs font-semibold"},x.status),
+            sess.role==="admin"&&h("div",{className:"flex gap-1"},h("button",{className:"border rounded px-2 py-1 text-xs",onClick:function(){setEditingProjectId(x.id);setProjectDraft({name:x.name,description:x.description||"",objective:x.objective||"",responsible:x.responsible||"",start_date:x.start_date||"",end_date:x.end_date||"",budget:x.budget||"",funding_source:x.funding_source||"",status:x.status,enterprise_id:String(x.enterprise_id)});window.scrollTo({top:0,behavior:"smooth"});}},"Редагувати"),h("select",{className:"border rounded p-1 text-xs",value:x.status,onChange:function(e){updateModuleStatus("projects",x.id,e.target.value);}},["draft","planned","active","paused","completed","archived"].map(function(v){return h("option",{value:v},v);})),h("button",{className:"border rounded px-2 py-1 text-xs text-rose-600",onClick:function(){deleteModuleRecord("projects",x.id);}},"Видалити"))
+          )
+        );
+      }))
+    );
+    var proposalsPanel=h("div",{className:"space-y-5"},
+      h("div",{className:"card p-5 space-y-3"},
+        h("div",{className:"font-bold text-[#0c2340]"},"Реєстр пропозицій"),
+        moduleMsg&&h("p",{className:"text-xs text-sky-700"},moduleMsg),
+        sess.role==="admin"&&h("select",{className:"border rounded-lg p-2 text-sm w-full",value:proposalDraft.enterprise_id||String(db.enterprises[0]?.id||""),onChange:function(e){setProposalDraft(Object.assign({},proposalDraft,{enterprise_id:e.target.value}));}},db.enterprises.map(function(e){return h("option",{key:e.id,value:String(e.id)},e.shortName);})),
+        h("input",{className:"border rounded-lg p-2 text-sm w-full",placeholder:"Назва пропозиції *",value:proposalDraft.title,onChange:function(e){setProposalDraft(Object.assign({},proposalDraft,{title:e.target.value}));}}),
+        h("textarea",{className:"border rounded-lg p-2 text-sm w-full",placeholder:"Обґрунтування *",value:proposalDraft.justification,onChange:function(e){setProposalDraft(Object.assign({},proposalDraft,{justification:e.target.value}));}}),
+        h("textarea",{className:"border rounded-lg p-2 text-sm w-full",placeholder:"Очікуваний ефект та необхідні ресурси",value:proposalDraft.expected_effect,onChange:function(e){setProposalDraft(Object.assign({},proposalDraft,{expected_effect:e.target.value}));}}),
+        h("div",{className:"flex flex-wrap gap-2"},
+          h("select",{className:"border rounded-lg p-2 text-sm",value:proposalDraft.project_id,onChange:function(e){setProposalDraft(Object.assign({},proposalDraft,{project_id:e.target.value}));}},h("option",{value:""},"Без прив'язки до проєкту"),visibleProjects.map(function(x){return h("option",{key:x.id,value:x.id},x.name);})),
+          h("input",{type:"date",className:"border rounded-lg p-2 text-sm",value:proposalDraft.due_date,onChange:function(e){setProposalDraft(Object.assign({},proposalDraft,{due_date:e.target.value}));}}),
+          h("button",{onClick:createProposal,className:"px-4 py-2 rounded-lg bg-[#0c2340] text-white text-xs font-bold"},editingProposalId?"Зберегти зміни":"Подати пропозицію"),editingProposalId&&h("button",{onClick:function(){setEditingProposalId(null);setProposalDraft({title:"",justification:"",expected_effect:"",resources:"",due_date:"",status:"submitted",project_id:""});},className:"px-4 py-2 rounded-lg border text-xs font-bold"},"Скасувати")
+        )
+      ),
+      h("div",{className:"space-y-2"},visibleProposals.map(function(x){
+        return h("div",{key:x.id,className:"card p-4 flex flex-wrap items-center justify-between gap-3"},
+          h("div",{className:"min-w-0 flex-1"},h("div",{className:"font-bold text-sm text-[#0c2340]"},x.title),h("p",{className:"text-xs text-slate-600 mt-1"},x.justification),h("p",{className:"text-xs text-slate-500 mt-1"},x.expected_effect||"")),
+          h("span",{className:"text-xs font-semibold"},x.status),
+          sess.role==="admin"&&h("div",{className:"flex gap-1"},h("button",{className:"border rounded px-2 py-1 text-xs",onClick:function(){setEditingProposalId(x.id);setProposalDraft({title:x.title,justification:x.justification||"",expected_effect:x.expected_effect||"",resources:x.resources||"",due_date:x.due_date||"",status:x.status,project_id:x.project_id?String(x.project_id):"",enterprise_id:String(x.enterprise_id)});window.scrollTo({top:0,behavior:"smooth"});}},"Редагувати"),h("select",{className:"border rounded p-1 text-xs",value:x.status,onChange:function(e){updateModuleStatus("proposals",x.id,e.target.value);}},["draft","submitted","review","approved","rejected","implementing","implemented"].map(function(v){return h("option",{value:v},v); })),h("button",{className:"border rounded px-2 py-1 text-xs text-rose-600",onClick:function(){deleteModuleRecord("proposals",x.id);}},"Видалити"))
+        );
+      }))
+    );
 
     return h("div",{id:"tabPanel",className:"space-y-6"},
       h("div",{className:"flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3"},
@@ -1050,7 +1200,7 @@ function LeafletMaritimeMap(props){
               h("div",{className:"flex flex-wrap justify-between items-center gap-2 pb-3 border-b"},
                 h("div",null,h("h3",{className:"text-sm font-bold text-[#0c2340]"},"Звіти за "+calDay.split("-").reverse().join(".")),h("p",{className:"text-xs text-slate-500"},"Знайдено: "+selReps.length)),
                 h("div",{className:"flex gap-1.5"},
-                  sess.role==="admin"&&h("button",{onClick:function(){exportExecutiveWord(db,"date",calDay,repFrom,repTo,"all");},className:"px-2.5 py-1.5 rounded-lg bg-[#0284c7] text-white text-xs font-bold"},"📊 Довідка (.doc)"),
+                  sess.role==="admin"&&h("button",{onClick:function(){exportExecutiveWord(db,"date",calDay,repFrom,repTo,"all");},className:"px-2.5 py-1.5 rounded-lg bg-[#0284c7] text-white text-xs font-bold"},"📊 Довідка (.docx)"),
                   h("button",{onClick:function(){setEditingRepId(null);setManual(function(m){return Object.assign({},m,{date:calDay});});setTab("upload");},className:"px-2.5 py-1.5 rounded-lg bg-[#0c2340] text-white text-xs font-bold"},"+ Подати")
                 )
               ),
@@ -1082,6 +1232,17 @@ function LeafletMaritimeMap(props){
                 })
               ):h("div",{className:"text-xs text-slate-500 py-8 text-center"},"За обрану дату звітів немає. Натисніть «+ Подати», щоб внести звіт за "+calDay+".")
             )
+          ),
+          h("div",{className:"card p-5 space-y-3"},
+            h("div",{className:"font-bold text-[#0c2340]"},"Правила календаря звітності"),
+            sess.role==="admin"&&h("div",{className:"grid md:grid-cols-5 gap-2"},
+              h("select",{className:"border rounded p-2 text-xs",value:scheduleDraft.enterprise_id||String(db.enterprises[0]?.id||""),onChange:function(e){setScheduleDraft(Object.assign({},scheduleDraft,{enterprise_id:e.target.value}));}},db.enterprises.map(function(e){return h("option",{value:String(e.id)},e.shortName);})),
+              h("input",{className:"border rounded p-2 text-xs",placeholder:"Назва правила",value:scheduleDraft.title,onChange:function(e){setScheduleDraft(Object.assign({},scheduleDraft,{title:e.target.value}));}}),
+              h("select",{className:"border rounded p-2 text-xs",value:scheduleDraft.report_type,onChange:function(e){setScheduleDraft(Object.assign({},scheduleDraft,{report_type:e.target.value}));}},h("option",{value:"mprs_daily"},"Добовий звіт МПРС"),h("option",{value:"ampu_bulletin"},"Бюлетень АМПУ")),
+              h("select",{className:"border rounded p-2 text-xs",value:scheduleDraft.frequency,onChange:function(e){setScheduleDraft(Object.assign({},scheduleDraft,{frequency:e.target.value}));}},["daily","weekly","monthly","quarterly","yearly","once"].map(function(v){return h("option",{value:v},v);})),
+              h("button",{onClick:createSchedule,className:"rounded bg-[#0c2340] text-white text-xs font-bold px-3 py-2"},"Додати правило")
+            ),
+            h("div",{className:"grid md:grid-cols-2 xl:grid-cols-3 gap-2"},reportSchedules.filter(function(x){return sess.role==="admin"||String(x.enterprise_id)===String(sess.enterpriseId);}).map(function(x){return h("div",{key:x.id,className:"border rounded-lg p-3 text-xs"},h("div",{className:"font-bold text-[#0c2340]"},x.title),h("div",{className:"text-slate-500 mt-1"},(x.report_type||"")+" · "+(x.frequency||"")),h("div",{className:"text-slate-500"},x.responsible||"Відповідальний не вказаний"));}))
           )
         );
       })(),
@@ -1102,7 +1263,7 @@ function LeafletMaritimeMap(props){
               h("div",null,h("h3",{className:"text-base font-bold text-[#0c2340]"},selectedReport.title),h("div",{className:"text-xs text-slate-500 font-mono"},(selectedReport.sourceFilename||"Ручний ввід")+(selectedReport.dispatcherName?" · "+selectedReport.dispatcherName:""))),
               h("div",{className:"flex flex-wrap gap-2"},
                 (sess.role==="admin"||selectedReport.status!=="approved")&&h("button",{onClick:function(){startEditReport(selectedReport);},className:"px-3 py-1.5 rounded bg-amber-500 text-white text-xs font-bold hover:brightness-105"},"✏️ Коригувати"),
-                h("button",{onClick:function(){exportReportToWord(selectedReport);},className:"px-3 py-1.5 rounded bg-[#0284c7] text-white text-xs font-bold hover:brightness-110"},"📝 Word (.doc)"),
+                h("button",{onClick:function(){exportReportToWord(selectedReport);},className:"px-3 py-1.5 rounded bg-[#0284c7] text-white text-xs font-bold hover:brightness-110"},"📝 Word (.docx)"),
                 h("button",{onClick:function(){window.print();},className:"px-3 py-1.5 rounded border text-xs font-bold"},"🖨 Друк"),
                 selectedReport.rawPayload?.fullText&&h("button",{onClick:function(){setShowRaw(!showRaw);},className:"px-3 py-1.5 rounded border text-xs font-bold"},showRaw?"Сховати текст":"📄 Повний текст"),
                 sess.role==="admin"&&selectedReport.status!=="approved"&&h("button",{onClick:async function(){var sb=getSupabaseClient();if(sb){var r=await sb.from("operational_reports").update({status:"approved"}).eq("id",selectedReport.id);if(r.error){alert(r.error.message);return;}}var next=Object.assign({},db,{reports:db.reports.map(function(x){return x.id===selectedReport.id?Object.assign({},x,{status:"approved"}):x;})});saveDb(next);setDb(next);},className:"px-3 py-1.5 rounded bg-emerald-600 text-white text-xs font-bold"},"Затвердити"),
@@ -1177,6 +1338,9 @@ function LeafletMaritimeMap(props){
         )
       ),
 
+      tab==="audit"&&sess.role==="admin"&&auditPanel,
+      tab==="projects"&&projectsPanel,
+      tab==="proposals"&&proposalsPanel,
       tab==="incidents"&&h("div",{className:"space-y-6"},
         portsGridWidget,
         h("div",{className:"card p-5 space-y-4"},
@@ -1187,10 +1351,10 @@ function LeafletMaritimeMap(props){
 
       tab==="admin"&&sess.role==="admin"&&h("div",{className:"space-y-6"},
         h("div",{className:"card p-5 space-y-4 border-l-4 border-[#c59b27]"},
-          h("div",null,h("h3",{className:"text-sm font-bold text-[#0c2340]"},"📊 Звіти керівництву у Word (.doc) з графіками та таблицями"),h("p",{className:"text-xs text-slate-500"},"Альбомний формат A4 у стилі Міністерства · Кожен графік з нового рядка · Нумерація сторінок знизу з 2-ї сторінки.")),
+          h("div",null,h("h3",{className:"text-sm font-bold text-[#0c2340]"},"📊 Звіти керівництву у Word (.docx) з графіками та таблицями"),h("p",{className:"text-xs text-slate-500"},"Альбомний формат A4 у стилі Міністерства · Кожен графік з нового рядка · Нумерація сторінок знизу з 2-ї сторінки.")),
           h("div",{className:"grid lg:grid-cols-2 gap-4 text-xs"},
             h("div",{className:"p-3.5 rounded-xl border bg-slate-50/70 space-y-2"},
-              h("div",{className:"flex flex-wrap items-center justify-between gap-2"},h("div",{className:"font-bold text-[#0c2340]"},"На окрему дату:"),h("div",{className:"flex items-center gap-2"},h("input",{type:"date",value:repDate,onChange:function(e){setRepDate(e.target.value);},className:"px-2.5 py-1.5 border rounded-lg"}),h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"date",repDate,repFrom,repTo,"all");},className:"px-3.5 py-1.5 rounded-lg bg-[#0284c7] text-white font-bold hover:brightness-110"},"📝 Довідка за дату (.doc)"))),
+              h("div",{className:"flex flex-wrap items-center justify-between gap-2"},h("div",{className:"font-bold text-[#0c2340]"},"На окрему дату:"),h("div",{className:"flex items-center gap-2"},h("input",{type:"date",value:repDate,onChange:function(e){setRepDate(e.target.value);},className:"px-2.5 py-1.5 border rounded-lg"}),h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"date",repDate,repFrom,repTo,"all");},className:"px-3.5 py-1.5 rounded-lg bg-[#0284c7] text-white font-bold hover:brightness-110"},"📝 Довідка за дату (.docx)"))),
               h("div",{className:"text-[11px] font-mono text-slate-500"},"На "+repDate+": МПРС "+(findRepForDate(db.reports,"mprs_daily",repDate)?"✓":"✗")+" · АМПУ "+(findRepForDate(db.reports,"ampu_bulletin",repDate)?"✓":"✗"))
             ),
             h("div",{className:"p-3.5 rounded-xl border bg-slate-50/70 space-y-2"},
@@ -1199,7 +1363,7 @@ function LeafletMaritimeMap(props){
                 h("select",{value:repEnt,onChange:function(e){setRepEnt(e.target.value);},className:"px-2.5 py-1.5 border rounded-lg font-semibold"},h("option",{value:"all"},"Усі підприємства"),db.enterprises.map(function(e){return h("option",{key:e.id,value:String(e.id)},e.shortName);})),
                 h("input",{type:"date",value:repFrom,onChange:function(e){setRepFrom(e.target.value);},className:"px-2 py-1.5 border rounded-lg"}),
                 h("input",{type:"date",value:repTo,onChange:function(e){setRepTo(e.target.value);},className:"px-2 py-1.5 border rounded-lg"}),
-                h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"period",repDate,repFrom,repTo,repEnt);},className:"px-3.5 py-1.5 rounded-lg bg-[#0c2340] text-white font-bold hover:bg-[#12355b]"},"📑 Загальний звіт (.doc)")
+                h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"period",repDate,repFrom,repTo,repEnt);},className:"px-3.5 py-1.5 rounded-lg bg-[#0c2340] text-white font-bold hover:bg-[#12355b]"},"📑 Загальний звіт (.docx)")
               )
             )
           )
@@ -1208,7 +1372,7 @@ function LeafletMaritimeMap(props){
           h("div",null,h("h3",{className:"text-sm font-bold text-[#0c2340]"},"Резервне копіювання, експорт SQL та автономний index.html"),h("p",{className:"text-xs text-slate-500"},"Кнопка «index.html» зберігає готовий файл із поточними ключами Supabase для публікації на GitHub.")),
           h("div",{className:"flex flex-wrap gap-2 text-xs font-bold"},
             h("button",{onClick:function(){dlFile("ops_reporting_backup_"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(db,null,2),"application/json");},className:"px-3 py-2 rounded-lg border hover:bg-slate-50"},"⤓ Резерв JSON"),
-            h("label",{className:"px-3 py-2 rounded-lg border hover:bg-slate-50 cursor-pointer"},"⤒ Відновити JSON",h("input",{type:"file",accept:".json",className:"hidden",onChange:async function(e){var f=e.target.files[0];if(!f)return;var p=JSON.parse(await f.text());if(p&&Array.isArray(p.reports)){saveDb(p);setDb(p);setAdminMsg("Резерв JSON відновлено.");}}})),
+            h("label",{className:"px-3 py-2 rounded-lg border hover:bg-slate-50 cursor-pointer"},"⤒ Відновити JSON",h("input",{type:"file",accept:".json",className:"hidden",onChange:async function(e){var f=e.target.files[0];if(!f)return;var p=JSON.parse(await f.text());if(p&&Array.isArray(p.reports)){saveDb(p);setDb(p);setAdminMsg("Локальний кеш JSON відновлено; серверна БД не змінювалася.");}}})),
             h("button",{onClick:function(){var html="<!DOCTYPE html>\n"+document.documentElement.outerHTML;if(sbUrl&&sbKey){html=html.replace(/var NEXT_PUBLIC_SUPABASE_URL = "[^"]*";/,'var NEXT_PUBLIC_SUPABASE_URL = "'+sbUrl.trim()+'";').replace(/var NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "[^"]*";/,'var NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "'+sbKey.trim()+'";');}dlFile("index.html",html,"text/html;charset=utf-8");},className:"px-3 py-2 rounded-lg border hover:bg-slate-50"},"📄 index.html"),
             h("button",{onClick:exportZip1,className:"px-3 py-2 rounded-lg bg-[#0c2340] text-white"},"📦 Завантажити zip1")
           )
