@@ -633,6 +633,10 @@ function LeafletMaritimeMap(props){
     var _editingProjectId=React.useState(null),editingProjectId=_editingProjectId[0],setEditingProjectId=_editingProjectId[1];
     var _editingProposalId=React.useState(null),editingProposalId=_editingProposalId[0],setEditingProposalId=_editingProposalId[1];
     var _moduleMsg=React.useState(""),moduleMsg=_moduleMsg[0],setModuleMsg=_moduleMsg[1];
+    var _mailSources=React.useState([]),mailSources=_mailSources[0],setMailSources=_mailSources[1];
+    var _mailLogs=React.useState([]),mailLogs=_mailLogs[0],setMailLogs=_mailLogs[1];
+    var _mailDraft=React.useState({email_address:"",label:"",enterprise_hint:"auto",sync_from_date:new Date().getFullYear()+"-01-01"}),mailDraft=_mailDraft[0],setMailDraft=_mailDraft[1];
+    var _mailMsg=React.useState(""),mailMsg=_mailMsg[0],setMailMsg=_mailMsg[1];
 
     var _editSchemaEntId=React.useState(null),editSchemaEntId=_editSchemaEntId[0],setEditSchemaEntId=_editSchemaEntId[1];
     var _schemaDraft=React.useState([]),schemaDraft=_schemaDraft[0],setSchemaDraft=_schemaDraft[1];
@@ -658,6 +662,10 @@ function LeafletMaritimeMap(props){
         var propRes=await sb.from("proposals").select("*").order("created_at",{ascending:false});
         var auditRes=await sb.from("audit_events").select("*").order("changed_at",{ascending:false}).limit(200);
         var schedRes=await sb.from("reporting_schedule").select("*").order("created_at",{ascending:false});
+        var msRes=await sb.from("mail_ingest_sources").select("*").order("id",{ascending:true});
+        var mlRes=await sb.from("mail_ingest_logs").select("*").order("processed_at",{ascending:false}).limit(30);
+        if(!msRes.error)setMailSources(msRes.data||[]);
+        if(!mlRes.error)setMailLogs(mlRes.data||[]);
         if(!projRes.error)setProjects(projRes.data||[]); else setModuleMsg("Модулі проєктів очікують застосування SQL-пакета V2.");
         if(!propRes.error)setProposals(propRes.data||[]); else setModuleMsg("Модулі пропозицій очікують застосування SQL-пакета V2.");
         if(!auditRes.error)setAuditEvents(auditRes.data||[]);
@@ -1529,6 +1537,37 @@ function LeafletMaritimeMap(props){
                 h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"period",repDate,repFrom,repTo,repEnt);},className:"px-3.5 py-1.5 rounded-lg bg-[#0c2340] text-white font-bold hover:bg-[#12355b]"},"📑 Загальний звіт (.docx)")
               )
             )
+          )
+          ,h("div",{className:"card p-6 space-y-4"},
+            h("div",{className:"flex flex-wrap justify-between items-center gap-2"},
+              h("div",null,h("h3",{className:"text-sm font-bold text-[#0c2340]"},"📬 Автоімпорт із пошти (білий список адрес та журнал)"),h("p",{className:"text-xs text-slate-500"},"Зміни адрес і дати старту автоматично підхоплюються фоновим скриптом Outlook")),
+              h("button",{type:"button",onClick:syncFromSupabase,className:"px-3 py-1.5 border rounded-lg text-xs font-bold hover:bg-slate-50"},"↻ Оновити журнал")
+            ),
+            mailMsg&&h("div",{className:"text-xs font-semibold text-emerald-700"},mailMsg),
+            h("div",{className:"grid sm:grid-cols-5 gap-2 text-xs"},
+              h("input",{type:"email",placeholder:"Email (name@mtu.gov.ua)",value:mailDraft.email_address,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{email_address:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"}),
+              h("input",{placeholder:"Підпис / контакт",value:mailDraft.label,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{label:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"}),
+              h("select",{value:mailDraft.enterprise_hint,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{enterprise_hint:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"},h("option",{value:"auto"},"Автовизначення (МПРС/АМПУ)"),h("option",{value:"MPRS"},"КП «МПРС»"),h("option",{value:"AMPU"},"ДП «АМПУ»")),
+              h("input",{type:"date",title:"Підтягнути листи починаючи з дати",value:mailDraft.sync_from_date,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{sync_from_date:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"}),
+              h("button",{type:"button",onClick:async function(){
+                var em=mailDraft.email_address.trim().toLowerCase(),sb=getSupabaseClient();if(!em||!sb)return;
+                var ins=await sb.from("mail_ingest_sources").insert({email_address:em,label:mailDraft.label.trim()||em,enterprise_hint:mailDraft.enterprise_hint,sync_from_date:mailDraft.sync_from_date,is_active:true}).select().single();
+                if(ins.error){setMailMsg("Помилка: "+ins.error.message);return;}
+                setMailSources(mailSources.concat([ins.data]));setMailDraft({email_address:"",label:"",enterprise_hint:"auto",sync_from_date:new Date().getFullYear()+"-01-01"});setMailMsg("Адресу додано!");
+              },className:"px-3 py-2 bg-[#0c2340] text-white rounded-lg font-bold"},"+ Додати адресу")
+            ),
+            h("div",{className:"divide-y border rounded-xl"},mailSources.map(function(ms){
+              return h("div",{key:ms.id,className:"p-3 flex flex-wrap items-center justify-between gap-2 text-xs"},
+                h("div",{className:"min-w-[220px]"},h("div",{className:"font-bold text-[#0c2340]"},ms.email_address),h("div",{className:"text-slate-500"},ms.label||"—")),
+                h("div",{className:"flex flex-wrap items-center gap-2"},
+                  h("select",{value:ms.enterprise_hint,onChange:async function(e){var v=e.target.value,sb=getSupabaseClient();if(!sb)return;var u=await sb.from("mail_ingest_sources").update({enterprise_hint:v,updated_at:new Date().toISOString()}).eq("id",ms.id).select().single();if(!u.error)setMailSources(mailSources.map(function(x){return x.id===ms.id?u.data:x;}));},className:"px-2 py-1 border rounded"},h("option",{value:"auto"},"auto"),h("option",{value:"MPRS"},"MPRS"),h("option",{value:"AMPU"},"AMPU")),
+                  h("input",{type:"date",value:ms.sync_from_date||"",onChange:async function(e){var v=e.target.value,sb=getSupabaseClient();if(!sb||!v)return;var u=await sb.from("mail_ingest_sources").update({sync_from_date:v,updated_at:new Date().toISOString()}).eq("id",ms.id).select().single();if(!u.error)setMailSources(mailSources.map(function(x){return x.id===ms.id?u.data:x;}));},className:"px-2 py-1 border rounded"}),
+                  h("button",{type:"button",onClick:async function(){var sb=getSupabaseClient();if(!sb)return;var u=await sb.from("mail_ingest_sources").update({is_active:!ms.is_active,updated_at:new Date().toISOString()}).eq("id",ms.id).select().single();if(!u.error)setMailSources(mailSources.map(function(x){return x.id===ms.id?u.data:x;}));},className:"px-2.5 py-1 rounded font-bold "+(ms.is_active?"bg-emerald-100 text-emerald-800":"bg-slate-200 text-slate-600")},ms.is_active?"Активна":"Вимкнена"),
+                  h("button",{type:"button",onClick:async function(){if(!confirm("Видалити адресу "+ms.email_address+"?"))return;var sb=getSupabaseClient();if(!sb)return;var d=await sb.from("mail_ingest_sources").delete().eq("id",ms.id);if(!d.error)setMailSources(mailSources.filter(function(x){return x.id!==ms.id;}));},className:"px-2 py-1 text-rose-600 font-bold"},"✕")
+                )
+              );
+            })),
+            mailLogs.length>0&&h("div",{className:"overflow-x-auto border rounded-xl"},h("table",{className:"w-full text-left text-[11px]"},h("thead",null,h("tr",{className:"bg-slate-100 border-b"},h("th",{className:"p-2"},"Час"),h("th",{className:"p-2"},"Відправник"),h("th",{className:"p-2"},"Файл"),h("th",{className:"p-2"},"Статус"),h("th",{className:"p-2"},"Деталі"))),h("tbody",{className:"divide-y"},mailLogs.map(function(l){return h("tr",{key:l.id},h("td",{className:"p-2 font-mono whitespace-nowrap"},new Date(l.processed_at).toLocaleString("uk-UA")),h("td",{className:"p-2"},l.sender_email),h("td",{className:"p-2 font-semibold"},l.filename),h("td",{className:"p-2"},h("span",{className:"px-1.5 py-0.5 rounded font-bold "+(l.status==="processed"?"bg-emerald-100 text-emerald-800":l.status==="error"?"bg-rose-100 text-rose-700":"bg-slate-100 text-slate-700")},l.status)),h("td",{className:"p-2 text-rose-600"},l.error_message||""));}))))
           )
         ),
         h("div",{className:"card p-5 flex flex-wrap items-center justify-between gap-4"},
