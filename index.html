@@ -1601,42 +1601,6 @@ function LeafletMaritimeMap(props){
         h("div",{className:"flex items-center gap-2 text-[11px] font-mono text-slate-500"},h("span",{className:"inline-block w-2 h-2 rounded-full "+(syncStatus.indexOf("Online")>=0?"bg-emerald-500":"bg-amber-500")}),h("span",null,syncStatus),h("button",{type:"button",onClick:syncFromSupabase,className:"px-2.5 py-1 rounded-lg border bg-white text-slate-700 font-semibold hover:bg-slate-50"},"↻ Оновити"))
       ),
 
-      showCanalAlert&&h("div",{className:"card p-4 border-l-4 border-rose-600 bg-rose-50/80 space-y-2"},
-        h("div",{className:"flex flex-wrap items-start justify-between gap-2"},
-          h("div",null,
-            h("div",{className:"text-sm font-extrabold text-rose-800"},"⚠ Алерт: закриті судноплавні канали"),
-            h("p",{className:"text-xs text-rose-700/90 mt-0.5"},"Зафіксовано закриття каналів у останніх бюлетенях АМПУ / льодових Л-1. Перевірте навігаційні обмеження.")
-          ),
-          h("div",{className:"flex flex-wrap gap-2"},
-            h("button",{type:"button",onClick:function(){setTab("ice");},className:"px-2.5 py-1 rounded-lg bg-rose-700 text-white text-[11px] font-bold"},"Льодова панель →"),
-            h("button",{type:"button",onClick:function(){setTab("incidents");},className:"px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 text-[11px] font-bold"},"Канали / порти"),
-            h("button",{type:"button",onClick:function(){setDismissedCanalAlert(canalAlertKey);},className:"px-2.5 py-1 rounded-lg bg-white border text-[11px] font-bold text-slate-600"},"Сховати")
-          )
-        ),
-        h("ul",{className:"text-xs space-y-1 mt-1"},
-          closedCanalAlerts.map(function(a,i){
-            return h("li",{key:i,className:"flex flex-wrap gap-x-2 gap-y-0.5 items-baseline"},
-              h("span",{className:"font-bold text-rose-900"},a.canalName),
-              h("span",{className:"text-slate-600"},a.reason),
-              h("span",{className:"font-mono text-slate-500"},a.reportDate+" "+(a.reportTime||"")),
-              h("span",{className:"px-1.5 py-0.5 rounded bg-white border text-[10px] font-semibold text-slate-600"},a.source)
-            );
-          })
-        )
-      ),
-      h("div",{className:"card p-3 flex flex-wrap items-center justify-between gap-2 border-l-4 "+(todayIceReceived?"border-emerald-500":"border-amber-400")},
-        h("div",{className:"text-xs"},
-          h("span",{className:"font-extrabold text-[#0c2340]"},"❄ Щоденний льодовий бюлетень Л-1: "),
-          todayIceReceived
-            ? h("span",{className:"text-emerald-700 font-bold"},"за сьогодні ("+todayStr+") отримано та розпізнано")
-            : h("span",{className:"text-amber-800 font-bold"},"за сьогодні ("+todayStr+") ще не завантажено"),
-          lastIceDate&&h("span",{className:"text-slate-500 font-mono ml-2"},"· Останній у базі: "+lastIceDate)
-        ),
-        h("div",{className:"flex flex-wrap gap-2"},
-          h("button",{type:"button",onClick:function(){setTab("upload");},className:"px-2.5 py-1 rounded-lg bg-[#0c2340] text-white text-[11px] font-bold"},"Завантажити Л-1"),
-          h("button",{type:"button",onClick:function(){setTab("ice");},className:"px-2.5 py-1 rounded-lg border text-[11px] font-bold"},"Історія / аналіз →")
-        )
-      ),
       tab==="overview"&&h("div",{className:"space-y-6"},
         sess.role==="admin"&&h("div",{className:"card p-3 flex flex-wrap items-center gap-2"},h("span",{className:"text-xs font-bold text-slate-600 mr-2"},"Профіль даних:"),[["mprs","КП «МПРС»"],["ampu","ДП «АМПУ»"],["all","Усі підприємства"]].map(function(v){return h("button",{key:v[0],type:"button",onClick:function(){setAdminView(v[0]);try{sessionStorage.setItem("ops_admin_view",v[0]);}catch(e){}},className:"px-3 py-1.5 rounded-lg text-xs font-bold "+(adminView===v[0]?"bg-[#0c2340] text-white":"bg-slate-100 text-slate-700 hover:bg-slate-200")},v[1]);})),
         viewProfile==="admin"&&h("div",{className:"grid sm:grid-cols-2 lg:grid-cols-4 gap-4"},db.enterprises.map(function(ent){var cnt=db.reports.filter(function(r){return r.enterpriseId===ent.id;}).length,last=db.reports.find(function(r){return r.enterpriseId===ent.id;});var isSelected=activeEntDash===ent.id;var isMprsEnt=/мпрс/i.test(ent.shortName||"")||/мпрс/i.test(ent.name||"");var isAmpuEnt=/ампу/i.test(ent.shortName||"")||/ампу/i.test(ent.name||"");return h("button",{key:ent.id,type:"button",onClick:function(){if(isMprsEnt||isAmpuEnt){setActiveEntDash(isSelected?null:ent.id);}else{setEntFilter(String(ent.id));setTab("reports");}},className:"card card-click p-4 text-left space-y-1.5 "+(isSelected?(isMprsEnt?"ring-2 ring-[#c59b27] border-[#c59b27]":"ring-2 ring-[#0284c7] border-[#0284c7]"):"")},h("div",{className:"flex items-center justify-between gap-2"},h("span",{className:"text-sm font-extrabold text-[#0c2340]"},ent.shortName),h("div",{className:"flex items-center gap-1.5"},(isMprsEnt||isAmpuEnt)&&h("span",{className:"px-1.5 py-0.5 rounded text-[10px] font-bold "+(isSelected?"bg-[#0c2340] text-white":"bg-slate-100 text-slate-700")},isSelected?"Сховати":"Дашборд"),h("span",{className:"px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-sky-100 text-sky-800"},cnt+" звітів"))),h("div",{className:"text-[11px] text-slate-500 truncate"},ent.name),h("div",{className:"text-[11px] font-mono text-slate-600 pt-1 border-t"},last?("Останній: "+last.reportDate+" "+last.reportTime):"Звітів ще немає"));})),
@@ -2131,68 +2095,7 @@ function LeafletMaritimeMap(props){
               ice.vesselsSummary.map(function(v,i){return h("span",{key:i,className:"px-2 py-1 rounded-lg bg-sky-50 border border-sky-100 text-[11px] font-medium text-sky-900"},v);})
             )
           ),
-          !ice&&h("div",{className:"card p-10 text-center text-slate-500 text-sm"},"Немає даних льодового моніторингу. Завантажте файл «Льодова Л-1» (DOCX або PDF)."),
-          h("div",{className:"card p-5 space-y-4 border-t-4 border-amber-500"},
-            h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
-              h("div",null,
-                h("h3",{className:"text-base font-extrabold text-[#0c2340]"},"📈 Історичний аналіз льодових явищ і заторів"),
-                h("p",{className:"text-xs text-slate-500"},"Агрегація по всіх розпізнаних бюлетенях Л-1 у базі ("+allIceRepsSorted.length+" шт.). «Затор/лід» = hasIce на порту або каналі.")
-              ),
-              h("div",{className:"flex flex-wrap gap-1.5 text-[11px] font-mono"},
-                h("span",{className:"px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold"},"Днів з льодом: "+iceJamEvents.length),
-                h("span",{className:"px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold"},"Усього Л-1: "+allIceRepsSorted.length)
-              )
-            ),
-            allIceRepsSorted.length===0
-              ? h("p",{className:"text-sm text-slate-500"},"Недостатньо історії. Завантажуйте Л-1 щодня — аналіз з’явиться автоматично.")
-              : h("div",{className:"space-y-3"},
-                  h("div",{className:"grid grid-cols-2 sm:grid-cols-4 gap-2.5"},
-                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
-                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Макс. портів з льодом"),
-                      h("div",{className:"text-xl font-extrabold font-mono text-amber-800"},Math.max.apply(null,[0].concat(iceHistorySeries.map(function(x){return x.icePorts;}))))
-                    ),
-                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
-                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Макс. каналів з льодом"),
-                      h("div",{className:"text-xl font-extrabold font-mono text-amber-800"},Math.max.apply(null,[0].concat(iceHistorySeries.map(function(x){return x.iceCanals;}))))
-                    ),
-                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
-                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Днів з закритими каналами"),
-                      h("div",{className:"text-xl font-extrabold font-mono text-rose-700"},iceHistorySeries.filter(function(x){return x.closedCanals&&x.closedCanals.length;}).length)
-                    ),
-                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
-                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Частка днів з льодом"),
-                      h("div",{className:"text-xl font-extrabold font-mono text-[#0c2340]"},(allIceRepsSorted.length?Math.round(100*iceJamEvents.length/allIceRepsSorted.length):0)+"%")
-                    )
-                  ),
-                  h("div",{className:"overflow-x-auto max-h-64 border rounded-xl"},
-                    h("table",{className:"w-full text-left text-[11px]"},
-                      h("thead",{className:"bg-slate-100 sticky top-0"},
-                        h("tr",null,
-                          h("th",{className:"p-2"},"Дата"),
-                          h("th",{className:"p-2"},"Бюлетень"),
-                          h("th",{className:"p-2"},"Порти з льодом"),
-                          h("th",{className:"p-2"},"Канали з льодом"),
-                          h("th",{className:"p-2"},"Закриті канали"),
-                          h("th",{className:"p-2"},"Працює портів")
-                        )
-                      ),
-                      h("tbody",{className:"divide-y"},
-                        iceHistorySeries.slice().reverse().map(function(row){
-                          return h("tr",{key:row.id,className:(row.icePorts>0||row.iceCanals>0)?"bg-amber-50/50":""},
-                            h("td",{className:"p-2 font-mono whitespace-nowrap"},row.date+" "+(row.time||"")),
-                            h("td",{className:"p-2 font-bold"},row.doc),
-                            h("td",{className:"p-2"},row.icePorts?(row.icePorts+(row.jamPorts.length?(" · "+row.jamPorts.join(", ")):"")):"—"),
-                            h("td",{className:"p-2"},row.iceCanals?(row.iceCanals+(row.jamCanals.length?(" · "+row.jamCanals.join(", ")):"")):"—"),
-                            h("td",{className:"p-2 text-rose-700 font-semibold"},(row.closedCanals&&row.closedCanals.length)?row.closedCanals.join(", "):"—"),
-                            h("td",{className:"p-2 font-mono"},row.workingPorts!=null?((row.workingPorts)+"/"+(row.totalPorts||"—")):"—")
-                          );
-                        })
-                      )
-                    )
-                  ),
-                  h("p",{className:"text-[11px] text-slate-500"},"Рекомендація: налаштуйте щоденний автоімпорт Л-1 з пошти (o.akimov@mtu.gov.ua) через scripts/ops_outlook_sync.py — тоді історія та алерти оновлюються без ручного завантаження.")
-                )
-          )
+          !ice&&h("div",{className:"card p-10 text-center text-slate-500 text-sm"},"Немає даних льодового моніторингу. Завантажте файл «Льодова Л-1» (DOCX або PDF).")
         );
       })(),
 
