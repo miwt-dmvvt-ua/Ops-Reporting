@@ -474,231 +474,226 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     }
     function isIceBulletinText(txt){
       var t = txt || "";
-      return /ОПЕРАТИВНА\s+ІНФОРМАЦІЯ[\s\S]{0,280}зимовий\s+період/i.test(t)
+      return /ОПЕРАТИВНА\s+ІНФОРМАЦІЯ[\s\S]{0,320}зимовий\s+період/i.test(t)
         || /№\s*Л\s*[–—-]?\s*\d+/i.test(t)
-        || (/рівень\s+води/i.test(t) && /(?:льоду\s+немає|дрейфуючий\s+лід|припай|шуга|Т\s*пов\.|Т\s*води)/i.test(t))
-        || (/льодов(?:ий|а)\s+(?:бюлетень|обстановка|ситуація)/i.test(t));
+        || (/рівень\s+води/i.test(t) && /(?:льоду\s+немає|дрейфуючий\s+лід|припай|шуга|Т\s*пов)/i.test(t) && /порт\s+(?:не\s+)?працює/i.test(t))
+        || /льодов(?:ий|а)\s+(?:бюлетень|обстановка)/i.test(t);
     }
 
     function parseIceBulletin(cleanText, fname){
-      var docNoM = cleanText.match(/№\s*(Л\s*[–—-]?\s*\d+)/i);
-      var docNum = docNoM ? ("№ " + docNoM[1].replace(/\s+/g,"").replace(/Л/i,"Л – ")) : "Льодовий бюлетень";
-      var dtM = cleanText.match(/станом\s+на\s+(\d{1,2}[:.]\d{2})\s+(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})/i)
-        || cleanText.match(/(\d{1,2}[:.]\d{2})\s+(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})\s*р?\.?/i);
+      var src = String(cleanText||"").replace(/\r/g,"\n");
+      // normalize whitespace but keep newlines from table extraction
+      src = src.replace(/[ \t]+/g," ").replace(/\n+/g,"\n").trim();
+      var flat = src.replace(/\n/g," ");
+
+      var docNoM = flat.match(/№\s*(Л\s*[–—-]?\s*\d{1,3})(?!\d)/i) || flat.match(/№\s*(Л\s*[–—-]?\s*\d+)/i);
+      var docNum = docNoM ? ("№ " + docNoM[1].replace(/\s+/g,"").replace(/Л/i,"Л – ")) : "№ Л – 1";
+
       var months = {січня:"01",лютого:"02",березня:"03",квітня:"04",травня:"05",червня:"06",липня:"07",серпня:"08",вересня:"09",жовтня:"10",листопада:"11",грудня:"12"};
-      var pDate = (typeof reportDate!=="undefined"&&reportDate)||new Date().toISOString().slice(0,10);
-      var pTime = (typeof reportTime!=="undefined"&&reportTime)||"06:00";
+      var pDate = (typeof reportDate!=="undefined"&&reportDate) || new Date().toISOString().slice(0,10);
+      var pTime = (typeof reportTime!=="undefined"&&reportTime) || "06:00";
+      var dtM = flat.match(/станом\s+на\s+(\d{1,2}[:.]\d{2})\s+(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})/i);
       if(dtM){
-        pTime = dtM[1].replace(".",":");
-        if(pTime.length===4) pTime = "0"+pTime;
-        var mo = months[(dtM[3]||"").toLowerCase()] || "12";
-        var dy = String(dtM[2]).padStart(2,"0");
-        pDate = dtM[4]+"-"+mo+"-"+dy;
+        pTime = dtM[1].replace(".",":"); if(pTime.length===4) pTime="0"+pTime;
+        pDate = dtM[4]+"-"+(months[(dtM[3]||"").toLowerCase()]||"12")+"-"+String(dtM[2]).padStart(2,"0");
       } else {
-        var isoM = cleanText.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-        if(isoM) pDate = isoM[3]+"-"+isoM[2]+"-"+isoM[1];
-        var tmM = cleanText.match(/\b(\d{1,2}[:.]\d{2})\b/);
+        var dmyM = flat.match(/(\d{2})[./.](\d{2})[./.](\d{4})/);
+        if(dmyM) pDate = dmyM[3]+"-"+dmyM[2]+"-"+dmyM[1];
+        var tmM = flat.match(/\b(\d{1,2}[:.]\d{2})\b/);
         if(tmM){ pTime = tmM[1].replace(".",":"); if(pTime.length===4) pTime="0"+pTime; }
       }
-      var dispMatch = cleanText.match(/Диспетчер[\s\S]{0,200}?ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s+([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)/i)
-        || cleanText.match(/Диспетчер[\s\S]{0,80}?([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)/i)
-        || cleanText.match(/([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)\s*$/m);
+
+      var dispMatch = flat.match(/ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)/i)
+        || flat.match(/Диспетчер[\s\S]{0,120}?([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)/i);
       var dispatcher = dispMatch ? dispMatch[1].trim() : "ДП «АМПУ»";
 
       var knownObjects = [
-        {key:"п. Рені", name:"Морський порт Рені", kind:"port", sector:"I. Українська ділянка р. Дунай"},
-        {key:"порт Рені", name:"Морський порт Рені", kind:"port", sector:"I. Українська ділянка р. Дунай"},
-        {key:"п. Ізмаїл", name:"Морський порт Ізмаїл", kind:"port", sector:"I. Українська ділянка р. Дунай"},
-        {key:"порт Ізмаїл", name:"Морський порт Ізмаїл", kind:"port", sector:"I. Українська ділянка р. Дунай"},
-        {key:"п. Усть - Дунайськ", name:"Морський порт Усть-Дунайськ", kind:"port", sector:"I. Українська ділянка р. Дунай"},
-        {key:"п. Усть-Дунайськ", name:"Морський порт Усть-Дунайськ", kind:"port", sector:"I. Українська ділянка р. Дунай"},
-        {key:"порт Усть-Дунайськ", name:"Морський порт Усть-Дунайськ", kind:"port", sector:"I. Українська ділянка р. Дунай"},
-        {key:"Канал гирло «Бистре»", name:"МПК гирло «Бистре»", kind:"canal", sector:"I. Українська ділянка р. Дунай"},
-        {key:"МПК гирло «Бистре»", name:"МПК гирло «Бистре»", kind:"canal", sector:"I. Українська ділянка р. Дунай"},
-        {key:"гирло «Бистре»", name:"МПК гирло «Бистре»", kind:"canal", sector:"I. Українська ділянка р. Дунай"},
-        {key:"Бузько-Дніпровсько-Лиманський канал", name:"Бузько-Дніпровсько-Лиманський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"БДЛК", name:"Бузько-Дніпровсько-Лиманський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"Херсонський морський канал", name:"Херсонський морський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"ХМК", name:"Херсонський морський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"п. Миколаїв", name:"Морський порт Миколаїв", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"порт Миколаїв", name:"Морський порт Миколаїв", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"СМП Ольвія", name:"СМП «Ольвія»", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"СМП «Ольвія»", name:"СМП «Ольвія»", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"п. Херсон", name:"Морський порт Херсон", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"порт Херсон", name:"Морський порт Херсон", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {key:"п. Білгород - Дністровський", name:"Морський порт Білгород-Дністровський", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"п. Білгород-Дністровський", name:"Морський порт Білгород-Дністровський", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"п. Чорноморськ", name:"Морський порт Чорноморськ", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"порт Чорноморськ", name:"Морський порт Чорноморськ", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"п. Одеса", name:"Морський порт Одеса", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"порт Одеса", name:"Морський порт Одеса", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"п. Південний", name:"Морський порт Південний", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"порт Південний", name:"Морський порт Південний", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"п. Скадовськ", name:"Морський порт Скадовськ", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
-        {key:"п. Маріуполь", name:"Морський порт Маріуполь", kind:"port", sector:"III. Канал Керч – Єні –Кале, Азовське море"},
-        {key:"п. Бердянськ", name:"Морський порт Бердянськ", kind:"port", sector:"III. Канал Керч – Єні –Кале, Азовське море"}
+        {keys:["п. Рені","порт Рені"], name:"Морський порт Рені", kind:"port", sector:"I. Українська ділянка р. Дунай"},
+        {keys:["п. Ізмаїл","порт Ізмаїл"], name:"Морський порт Ізмаїл", kind:"port", sector:"I. Українська ділянка р. Дунай"},
+        {keys:["п. Усть - Дунайськ","п. Усть-Дунайськ","порт Усть-Дунайськ"], name:"Морський порт Усть-Дунайськ", kind:"port", sector:"I. Українська ділянка р. Дунай"},
+        {keys:["Канал гирло «Бистре»","МПК гирло «Бистре»","гирло «Бистре»"], name:"МПК гирло «Бистре»", kind:"canal", sector:"I. Українська ділянка р. Дунай"},
+        {keys:["Бузько-Дніпровсько-Лиманський канал","БДЛК"], name:"Бузько-Дніпровсько-Лиманський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
+        {keys:["Херсонський морський канал","ХМК"], name:"Херсонський морський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
+        {keys:["п. Миколаїв","порт Миколаїв"], name:"Морський порт Миколаїв", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
+        {keys:["СМП Ольвія","СМП «Ольвія»","Ольвія (Октябрськ)"], name:"СМП «Ольвія»", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
+        {keys:["п. Херсон","порт Херсон"], name:"Морський порт Херсон", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
+        {keys:["п. Білгород - Дністровський","п. Білгород-Дністровський"], name:"Морський порт Білгород-Дністровський", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
+        {keys:["п. Чорноморськ","порт Чорноморськ"], name:"Морський порт Чорноморськ", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
+        {keys:["п. Одеса","порт Одеса"], name:"Морський порт Одеса", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
+        {keys:["п. Південний","порт Південний"], name:"Морський порт Південний", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
+        {keys:["п. Скадовськ","порт Скадовськ"], name:"Морський порт Скадовськ", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
+        {keys:["п. Маріуполь","порт Маріуполь"], name:"Морський порт Маріуполь", kind:"port", sector:"III. Канал Керч – Єні –Кале, Азовське море"},
+        {keys:["п. Бердянськ","порт Бердянськ"], name:"Морський порт Бердянськ", kind:"port", sector:"III. Канал Керч – Єні –Кале, Азовське море"}
       ];
 
-      var bodyStart = cleanText.search(/Водні\s+шляхи\s+та\s+морські\s+порти/i);
-      if(bodyStart < 0) bodyStart = cleanText.search(/I\.\s*Українська\s+ділянка/i);
-      if(bodyStart < 0) bodyStart = cleanText.search(/п\.\s*Рені|п\.\s*Ізмаїл/i);
-      var bodyEnd = cleanText.search(/Диспетчер\s+змінний|Диспетчер[\s\S]{0,40}ДП\s*«Адміністрація/i);
-      var body = cleanText.slice(bodyStart >= 0 ? bodyStart : 0, bodyEnd > bodyStart ? bodyEnd : cleanText.length);
+      // Split into logical rows by newlines (from table extract) or by object keys
+      var lines = src.split(/\n/).map(function(l){return l.trim();}).filter(Boolean);
+      if(lines.length < 5){
+        // fallback: inject separators before known keys in flat text
+        var tmp = " "+flat+" ";
+        knownObjects.forEach(function(o){
+          o.keys.forEach(function(k){
+            var esc = k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
+            tmp = tmp.replace(new RegExp("("+esc+")","ig"), "\n$1");
+          });
+        });
+        lines = tmp.split(/\n/).map(function(l){return l.trim();}).filter(Boolean);
+      }
 
-      var hits = [];
-      knownObjects.forEach(function(obj){
-        var escKey = obj.key.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
-        var rx = new RegExp("(^|[\\n\\r|;]\\s*)(" + escKey + ")(?:\\s*\\([^)]*\\))?\\s*[;:]?", "gi");
-        var m;
-        while((m = rx.exec(body)) !== null){
-          hits.push({idx: m.index + (m[1]?m[1].length:0), obj: obj, keyLen: m[0].length});
-        }
-      });
-      hits.sort(function(a,b){return a.idx - b.idx;});
+      function parseFields(seg){
+        var wlM = seg.match(/Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:\s*\(\s*[+-]?\s*\d+\s*\))?)\s*(?:см|cм)?/i);
+        var waterLevel = wlM ? (wlM[1].replace(/\s+/g," ").trim()+" см") : null;
 
-      var dedupHits = [];
-      hits.forEach(function(hItem){
-        if(!dedupHits.some(function(x){return x.obj.name === hItem.obj.name && Math.abs(x.idx - hItem.idx) < 40;})){
-          dedupHits.push(hItem);
-        }
-      });
-
-      function extractSegmentFields(seg){
-        var wlM = seg.match(/Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:\s*\([+-]?\s*\d+\))?)\s*(?:см|cм)?/i)
-          || seg.match(/р\.?\s*в\.?\s*=?\s*([+-]?\s*\d+(?:\s*\([+-]?\s*\d+\))?)\s*(?:см)?/i);
-        var waterLevel = wlM ? (wlM[1].replace(/\s+/g," ") + " см") : null;
-
-        var iceM = seg.match(/(?:дрейфуючий\s+лід[^.;]{0,120}|припай[^.;]{0,80}|шуга[^.;]{0,80}|льоду\s+немає[^.;]{0,40}|лід\s+\d+[^.;]{0,80}|суцільний\s+лід[^.;]{0,80}|льдостав[^.;]{0,60})/i);
+        var iceM = seg.match(/(?:дрейфуючий\s+лід[^|.;]{0,80}|припай[^|.;]{0,60}|шуга[^|.;]{0,60}|льоду\s+немає[^|.;]{0,50}|лід\s+\d+\s*б[^|.;]{0,40}|на\s+(?:р\.\s*Дунай|акваторії\s+порту)[^.|]{0,40}льоду\s+немає)/i);
         var iceCondition = iceM ? iceM[0].trim() : (waterLevel ? "Дані про лід не зазначено" : "—");
-        var hasIce = /дрейфуючий\s+лід|припай|шуга|лід\s+\d|суцільний\s+лід|льдостав/i.test(iceCondition) && !/льоду\s+немає/i.test(iceCondition);
+        var hasIce = /дрейфуючий\s+лід|припай|шуга|лід\s+\d/i.test(iceCondition) && !/льоду\s+немає/i.test(iceCondition);
 
-        var windM = seg.match(/Вітер\s+([A-ZА-ЯІЇЄҐA-Za-zА-яіїєґ\s\d=\-\.\,\/]+?)(?=\s*(?:Т\s*пов\.|Т\s*води|Видимість|Рівень|$))/i);
-        var wind = windM ? windM[1].trim().replace(/[,;]+$/,"").slice(0,80) : null;
-
+        var windM = seg.match(/Вітер\s+([A-ZА-ЯІЇЄҐ]{1,4}\s*=\s*[^.|]{1,40}?)(?=\s*(?:Т\s*пов|Т\s*води|Видимість|Рівень|$))/i);
+        var wind = windM ? windM[1].trim().replace(/[,;]+$/,"") : null;
         var tAirM = seg.match(/Т\s*пов\.\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
         var tWaterM = seg.match(/Т\s*води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
-        var visM = seg.match(/Видимість\s*=?\s*([^.;]{1,40})/i);
+        var visM = seg.match(/Видимість\s*=?\s*([^.|]{1,30})/i);
 
         var workStatus = "Не зазначено";
         var isOpenOrWorking = false;
-        if(/відкрито\s+для\s+руху\s+суден|канал[^.;]{0,30}відкрит/i.test(seg)){
-          workStatus = "Відкрито для руху суден";
+        if(/Порт\s+працює/i.test(seg) || /відкрито\s+для\s+руху\s+суден/i.test(seg)){
+          workStatus = /відкрито\s+для\s+руху/i.test(seg) ? "Відкрито для руху суден" : "Порт працює";
           isOpenOrWorking = true;
-        } else if(/(?:БДЛК|ХМК|канал)[^.;]{0,30}:\s*закрито|закрито\s+для\s+руху/i.test(seg)){
-          workStatus = "Закрито";
-          isOpenOrWorking = false;
-        } else if(/Порт\s+працює/i.test(seg)){
-          workStatus = "Порт працює";
-          isOpenOrWorking = true;
-        } else if(/Порт\s+не\s+працює/i.test(seg)){
-          workStatus = "Порт не працює";
+        } else if(/Порт\s+не\s+працює/i.test(seg) || /(?:БДЛК|ХМК)\s*:\s*:?\s*закрито/i.test(seg) || /:\s*закрито\b/i.test(seg)){
+          workStatus = /закрито/i.test(seg) && !/Порт/i.test(seg) ? "Закрито" : "Порт не працює";
           isOpenOrWorking = false;
         }
 
         var vessels = [];
-        var vPatterns = [
-          /(?:Катер\s+з\s+льодовим\s+класом|Буксири?|Буксир|Криголам)\s+([^П;|]{3,80}?)(?=\s*(?:п\.|СМП|Порт\s+(?:не\s+)?працює|Канал|БДЛК|ХМК|;|$))/gi,
-          /Нібулон-\d+(?:\s*,\s*Нібулон-\d+)*/gi,
-          /т\/х\s*[«"][^»"]+[»"]/gi,
-          /(?:л\/к|криголам)\s*[«"]?[\w\-А-Яа-яІіЇїЄєҐґ]+[»"]?/gi
-        ];
-        vPatterns.forEach(function(rx){
-          var vm;
-          while((vm = rx.exec(seg)) !== null){
-            var vStr = (vm[0]||"").trim().replace(/[,;]+$/,"");
-            if(vStr && vessels.indexOf(vStr)<0) vessels.push(vStr.slice(0,120));
-          }
-        });
+        // quoted vessel names after буксир/катер
+        var qRx = /(?:Катер(?:и)?(?:\s+з\s+льодовим\s+класом)?|Буксир(?:и)?|Криголам)\s*[«"]([^»"]+)[»"]/gi;
+        var qm; while((qm=qRx.exec(seg))){ var v=qm[0].trim(); if(vessels.indexOf(v)<0) vessels.push(v); }
+        // Нібулон-N
+        var nRx = /Нібулон-\d+/gi; var nm; while((nm=nRx.exec(seg))!==null){ if(vessels.indexOf(nm[0])<0) vessels.push(nm[0]); }
+        // list of «Name»
+        var q2 = seg.match(/[«"]([^»"]{2,40})[»"]/g);
+        if(q2){ q2.forEach(function(x){ var t=x.replace(/[«»"]/g,"").trim(); if(t.length>2 && !/Бистре|Ольвія/i.test(t) && vessels.join(" ").indexOf(t)<0){ /* keep only if near vessel keywords */ }}); }
 
         var noteText = "";
-        if(/фінансового\s+плану\s+на\s+20\d{2}|ДК\s*021:2015|тендер|закупівл/i.test(seg)){
-          var fpM = seg.match(/(?:На\s+виконання|фінансового\s+плану|ДК\s*021)[\s\S]{0,400}/i);
-          noteText = fpM ? fpM[0].trim().slice(0,280) : "";
+        if(/фінансового\s+плану|ДК\s*021:2015|доручень\s+ДП/i.test(seg)){
+          noteText = seg.match(/(?:На\s+виконання|фінансового\s+плану|ДК\s*021)[\s\S]{0,360}/i);
+          noteText = noteText ? noteText[0].trim().slice(0,320) : "";
         }
 
         return {
-          waterLevel: waterLevel,
-          iceCondition: iceCondition,
-          hasIce: hasIce,
-          wind: wind,
-          airTemp: tAirM ? tAirM[1].replace(/\s+/g," ") : null,
-          waterTemp: tWaterM ? tWaterM[1].replace(/\s+/g," ") : null,
-          visibility: visM ? visM[1].trim() : null,
-          vessels: vessels,
-          workStatus: workStatus,
-          isOpenOrWorking: isOpenOrWorking,
-          note: noteText
+          waterLevel: waterLevel, iceCondition: iceCondition, hasIce: hasIce,
+          wind: wind, airTemp: tAirM?tAirM[1].replace(/\s+/g," "):null,
+          waterTemp: tWaterM?tWaterM[1].replace(/\s+/g," "):null,
+          visibility: visM?visM[1].trim().replace(/\s+/g," "):null,
+          vessels: vessels, workStatus: workStatus, isOpenOrWorking: isOpenOrWorking, note: noteText
         };
       }
 
+      // Build segments: for each object find best matching line/block
+      var used = {};
       var records = [];
-      for(var i=0; i<dedupHits.length; i++){
-        var cur = dedupHits[i];
-        var nextIdx = (i+1 < dedupHits.length) ? dedupHits[i+1].idx : body.length;
-        var seg = body.slice(cur.idx, nextIdx).replace(/\s*\|\s*/g," ").replace(/\s+/g," ").trim();
-        var fields = extractSegmentFields(seg);
-        records.push({
-          objectName: cur.obj.name,
-          kind: cur.obj.kind,
-          sector: cur.obj.sector,
-          waterLevel: fields.waterLevel,
-          iceCondition: fields.iceCondition,
-          hasIce: fields.hasIce,
-          wind: fields.wind,
-          airTemp: fields.airTemp,
-          waterTemp: fields.waterTemp,
-          visibility: fields.visibility,
-          vessels: fields.vessels,
-          workStatus: fields.workStatus,
-          isOpenOrWorking: fields.isOpenOrWorking,
-          note: fields.note,
-          rawSegment: seg.slice(0,500)
-        });
-      }
+      knownObjects.forEach(function(obj){
+        if(used[obj.name]) return;
+        var bestIdx = -1, bestKey = null;
+        for(var li=0; li<lines.length; li++){
+          for(var ki=0; ki<obj.keys.length; ki++){
+            var esc = obj.keys[ki].replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
+            if(new RegExp(esc,"i").test(lines[li])){
+              // prefer lines that start with the key or contain port status
+              bestIdx = li; bestKey = obj.keys[ki]; break;
+            }
+          }
+          if(bestIdx>=0) break;
+        }
+        if(bestIdx<0){
+          // search in flat
+          for(var ki2=0; ki2<obj.keys.length; ki2++){
+            var esc2 = obj.keys[ki2].replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
+            var m = flat.match(new RegExp(esc2+".{0,500}","i"));
+            if(m){
+              var fields0 = parseFields(m[0]);
+              // also merge next 200 chars of status if missing
+              records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:m[0].slice(0,500)}, fields0));
+              used[obj.name]=1;
+              break;
+            }
+          }
+          return;
+        }
+        // join current line + following lines until next object key
+        var chunk = lines[bestIdx];
+        for(var j=bestIdx+1; j<Math.min(lines.length, bestIdx+8); j++){
+          var stop=false;
+          knownObjects.forEach(function(o2){
+            if(o2.name===obj.name) return;
+            o2.keys.forEach(function(k2){
+              var e3 = k2.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
+              if(new RegExp("^"+e3,"i").test(lines[j]) || new RegExp("\\|\\s*"+e3,"i").test(lines[j])) stop=true;
+            });
+          });
+          if(stop) break;
+          chunk += " | " + lines[j];
+        }
+        var fields = parseFields(chunk);
+        // canal special: БДЛК/ХМК closed markers
+        if(obj.kind==="canal"){
+          if(/БДЛК\s*:\s*:?\s*закрито/i.test(flat) && /БДЛК|Бузько/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
+          if(/ХМК\s*:\s*:?\s*закрито/i.test(flat) && /Херсонський|ХМК/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
+          if(/Бистре[\s\S]{0,40}відкрито\s+для\s+руху/i.test(flat) && /Бистре/i.test(obj.name)){ fields.isOpenOrWorking=true; fields.workStatus="Відкрито для руху суден"; }
+        }
+        records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:chunk.slice(0,500)}, fields));
+        used[obj.name]=1;
+      });
+
+      // Enrich vessels from measures column patterns globally near object
+      records.forEach(function(r){
+        if(r.vessels && r.vessels.length) return;
+        var near = r.rawSegment||"";
+        var found = near.match(/(?:Катер(?:и)?(?:\s+з\s+льодовим\s+класом)?|Буксир(?:и)?)\s*[«"][^»"]+[»"](?:\s*,\s*[«"][^»"]+[»"])*/gi);
+        if(found) r.vessels = found.map(function(x){return x.trim();});
+        var nib = near.match(/Нібулон-\d+(?:\s*,\s*Нібулон-\d+)*/gi);
+        if(nib) r.vessels = (r.vessels||[]).concat(nib);
+      });
 
       var mappedCanals = records.filter(function(r){return r.kind==="canal";}).map(function(c){
         return {
           canalName: c.objectName,
-          isOpen: c.isOpenOrWorking,
+          isOpen: !!c.isOpenOrWorking,
           statusText: c.isOpenOrWorking ? "Відкрито" : "Закрито для руху суден",
-          reason: [c.iceCondition, c.wind?("Вітер "+c.wind):"", c.visibility?("Видимість "+c.visibility):"", c.waterLevel?("Рівень "+c.waterLevel):""].filter(Boolean).join(" · ") || c.workStatus
+          reason: [c.iceCondition, c.wind?("Вітер "+c.wind):"", c.waterLevel?("Рівень "+c.waterLevel):""].filter(Boolean).join(" · ") || c.workStatus
         };
       });
-
       var mappedPorts = records.filter(function(r){return r.kind==="port";}).map(function(p){
         return {
           portName: p.objectName,
           powerStatus: "normal",
           powerDetails: [p.waterLevel?("Рівень води: "+p.waterLevel):"", p.iceCondition, p.wind?("Вітер "+p.wind):"", p.airTemp?("Т пов: "+p.airTemp):"", p.waterTemp?("Т води: "+p.waterTemp):"", p.visibility?("Видимість: "+p.visibility):""].filter(Boolean).join(" · "),
-          incidentsSummary: p.note || (p.vessels.length ? ("Заходи/плавзасоби: "+p.vessels.join("; ")) : "Льодовий моніторинг"),
+          incidentsSummary: p.note || (p.vessels&&p.vessels.length ? ("Заходи/плавзасоби: "+p.vessels.join("; ")) : "Льодовий моніторинг"),
           hasIncident: false,
           operationalMode: p.workStatus
         };
       });
 
-      var icePortsCount = records.filter(function(r){return r.kind==="port" && r.hasIce;}).length;
-      var iceCanalsCount = records.filter(function(r){return r.kind==="canal" && r.hasIce;}).length;
-      var workingPortsCount = records.filter(function(r){return r.kind==="port" && r.isOpenOrWorking;}).length;
+      var icePortsCount = records.filter(function(r){return r.kind==="port"&&r.hasIce;}).length;
+      var iceCanalsCount = records.filter(function(r){return r.kind==="canal"&&r.hasIce;}).length;
+      var workingPortsCount = records.filter(function(r){return r.kind==="port"&&r.isOpenOrWorking;}).length;
       var totalPortsCount = records.filter(function(r){return r.kind==="port";}).length;
-      var openCanalsCount = records.filter(function(r){return r.kind==="canal" && r.isOpenOrWorking;}).length;
+      var openCanalsCount = records.filter(function(r){return r.kind==="canal"&&r.isOpenOrWorking;}).length;
       var totalCanalsCount = records.filter(function(r){return r.kind==="canal";}).length;
-      var allVesselsList = records.reduce(function(acc,r){
-        (r.vessels||[]).forEach(function(v){if(acc.indexOf(v)<0) acc.push(v);});
-        return acc;
-      },[]);
+      var allVesselsList = [];
+      records.forEach(function(r){(r.vessels||[]).forEach(function(v){if(allVesselsList.indexOf(v)<0) allVesselsList.push(v);});});
 
-      var summary = docNum + " станом на " + pTime + " " + pDate.split("-").reverse().join(".") +
-        ". Працює портів: " + workingPortsCount + "/" + totalPortsCount +
-        ". Каналів відкрито: " + openCanalsCount + "/" + totalCanalsCount +
-        ". З льодовими явищами: портів " + icePortsCount + ", каналів " + iceCanalsCount +
-        ". Плавзасобів/заходів: " + allVesselsList.length +
-        ". Диспетчер: " + dispatcher + ".";
+      var summary = docNum+" станом на "+pTime+" "+pDate.split("-").reverse().join(".")+
+        ". Працює портів: "+workingPortsCount+"/"+totalPortsCount+
+        ". Каналів відкрито: "+openCanalsCount+"/"+totalCanalsCount+
+        ". Лід: портів "+icePortsCount+", каналів "+iceCanalsCount+
+        ". Плавзасобів: "+allVesselsList.length+". Диспетчер: "+dispatcher+".";
 
       return {
         reportType: "ampu_bulletin",
         reportDate: pDate,
         reportTime: pTime,
-        title: "Оперативна інформація (" + docNum + ") АМПУ станом на " + pTime + " " + pDate.split("-").reverse().join("."),
+        title: "Оперативна інформація ("+docNum+") АМПУ станом на "+pTime+" "+pDate.split("-").reverse().join("."),
         dispatcherName: dispatcher,
         sourceFilename: fname,
         summaryNotes: summary,
@@ -1302,13 +1297,43 @@ function LeafletMaritimeMap(props){
               var docXmlFile = zipDoc.file("word/document.xml");
               if(!docXmlFile) throw new Error("Файл word/document.xml не знайдено (можливо, пошкоджений або не Word-документ)");
               var xmlDoc = new DOMParser().parseFromString(await docXmlFile.async("string"), "application/xml");
-              var paras = xmlDoc.getElementsByTagName("w:p"), parts = [];
-              for(var pIdx=0; pIdx<paras.length; pIdx++){
-                var ts = paras[pIdx].getElementsByTagName("w:t"), line = "";
-                for(var k=0; k<ts.length; k++) line += ts[k].textContent;
-                if(line.trim()) parts.push(line.trim());
+              var W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+              function cellText(node){
+                var ts = node.getElementsByTagNameNS ? node.getElementsByTagNameNS(W,"t") : node.getElementsByTagName("w:t");
+                if(!ts.length) ts = node.getElementsByTagName("w:t");
+                var out=""; for(var ti=0;ti<ts.length;ti++) out += (ts[ti].textContent||"");
+                return out.replace(/\s+/g," ").trim();
               }
-              text = parts.join(" ");
+              var parts = [];
+              // tables first (structure-aware)
+              var tables = xmlDoc.getElementsByTagNameNS ? xmlDoc.getElementsByTagNameNS(W,"tbl") : xmlDoc.getElementsByTagName("w:tbl");
+              if(!tables.length) tables = xmlDoc.getElementsByTagName("w:tbl");
+              for(var tb=0; tb<tables.length; tb++){
+                var rows = tables[tb].getElementsByTagNameNS ? tables[tb].getElementsByTagNameNS(W,"tr") : tables[tb].getElementsByTagName("w:tr");
+                if(!rows.length) rows = tables[tb].getElementsByTagName("w:tr");
+                for(var ri=0; ri<rows.length; ri++){
+                  var cells = rows[ri].getElementsByTagNameNS ? rows[ri].getElementsByTagNameNS(W,"tc") : rows[ri].getElementsByTagName("w:tc");
+                  if(!cells.length) cells = rows[ri].getElementsByTagName("w:tc");
+                  var cols=[];
+                  for(var ci=0; ci<cells.length; ci++){
+                    var ct = cellText(cells[ci]);
+                    if(ct) cols.push(ct);
+                  }
+                  if(cols.length) parts.push(cols.join(" | "));
+                }
+              }
+              // remaining paragraphs (headers, dispatcher)
+              var paras = xmlDoc.getElementsByTagNameNS ? xmlDoc.getElementsByTagNameNS(W,"p") : xmlDoc.getElementsByTagName("w:p");
+              if(!paras.length) paras = xmlDoc.getElementsByTagName("w:p");
+              for(var pIdx=0; pIdx<paras.length; pIdx++){
+                // skip paragraphs inside tables
+                var parent = paras[pIdx].parentNode, inTbl=false;
+                while(parent){ if((parent.localName||parent.tagName||"").replace(/^w:/,"")==="tc"||(parent.localName||"")==="tc"){inTbl=true;break;} parent=parent.parentNode; }
+                if(inTbl) continue;
+                var line = cellText(paras[pIdx]);
+                if(line) parts.push(line);
+              }
+              text = parts.join("\n");
             }
           } else {
             if(!window.pdfjsLib)throw new Error("PDF.js недоступний офлайн");
@@ -1397,7 +1422,8 @@ function LeafletMaritimeMap(props){
     var cSulina=findCanal("Суліна"), cBystre=findCanal("Бистре"), cCorr=findCanal("коридор"), cBdlk=findCanal("Бузько");
     var visiblePorts=(latestAmpu?.portStatuses||[]).filter(function(p){return portStatusFilter==="all"||p.powerStatus===portStatusFilter;});
     var trendButtons=[["line","Line"],["bar","Bar"],["area","Area"],["scatter","Scatter"]], chartRangeButtons=[["7d","7д"],["14d","14д"],["30d","30д"],["90d","90д"],["ytd","Рік"],["all","Усі"]], distButtons=[["donut","Donut"],["pie","Pie"],["bar","Bar"],["radar","Radar"],["radial","Radial"],["treemap","Treemap"]];
-    var navTabs=[["overview","📊 Огляд та аналітика"],["calendar","📅 Календар звітів"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"],["projects","📁 Проєкти"],["proposals","💡 Пропозиції"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"]]:[]).concat(sess.role==="admin"?[["audit","🧾 Журнал подій"],["admin","🛡 Адміністрування"]]:[]);
+    var iceRepsCount=db.reports.filter(function(r){return r.rawPayload&&r.rawPayload.iceBulletin;}).length;
+    var navTabs=[["overview","📊 Огляд та аналітика"],["calendar","📅 Календар звітів"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"],["projects","📁 Проєкти"],["proposals","💡 Пропозиції"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"],["ice","❄ Льодова обстановка ("+iceRepsCount+")"]]:[]).concat(sess.role==="admin"?[["audit","🧾 Журнал подій"],["admin","🛡 Адміністрування"]]:[]);
 
     var topologyWidget=latestAmpu&&h("div",{className:"card p-5"},
       h("div",{className:"flex flex-wrap items-center justify-between gap-2 mb-3"},
@@ -1983,6 +2009,96 @@ function LeafletMaritimeMap(props){
       tab==="audit"&&sess.role==="admin"&&auditPanel,
       tab==="projects"&&projectsPanel,
       tab==="proposals"&&proposalsPanel,
+      
+      tab==="ice"&&(function(){
+        var h = React.createElement;
+        var iceReps = db.reports.filter(function(r){return r.rawPayload&&r.rawPayload.iceBulletin;})
+          .slice().sort(function(a,b){return (normDateStr(b.reportDate)+(b.reportTime||"")).localeCompare(normDateStr(a.reportDate)+(a.reportTime||""));});
+        var latest = iceReps[0]||null;
+        var ice = latest?latest.rawPayload.iceBulletin:null;
+        var recs = (ice&&ice.records)||[];
+        var kpi = function(lbl,val,sub,acc){
+          return h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
+            h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},lbl),
+            h("div",{className:"text-xl font-extrabold font-mono mt-0.5 "+(acc||"text-[#0c2340]")},val),
+            sub&&h("div",{className:"text-[11px] text-slate-500 mt-0.5"},sub));
+        };
+        return h("div",{className:"space-y-6"},
+          h("div",{className:"card p-5 space-y-3 border-t-4 border-sky-500"},
+            h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
+              h("div",null,
+                h("h2",{className:"text-lg font-extrabold text-[#0c2340]"},"❄ Льодова обстановка (бюлетені Л-1)"),
+                h("p",{className:"text-xs text-slate-500"},latest
+                  ? ((ice.documentNumber||"Л-1")+" · станом на "+(ice.reportTime||"")+" "+(ice.reportDate||"")+" · Диспетчер: "+(ice.dispatcherName||"—")+" · Усього бюлетенів: "+iceReps.length)
+                  : "Ще немає завантажених льодових бюлетенів. Завантажте DOCX/PDF «Льодова Л-1» у вкладці «Подати звіт».")
+              ),
+              h("div",{className:"flex flex-wrap gap-2"},
+                iceReps.length>0&&h("select",{className:"px-2 py-1.5 border rounded-lg text-xs font-mono",value:String(latest&&latest.id||""),onChange:function(e){
+                  var id=Number(e.target.value); setSelId(id);
+                }}, iceReps.map(function(r){return h("option",{key:r.id,value:r.id},(r.rawPayload.iceBulletin.documentNumber||"Л-1")+" · "+r.reportDate+" "+r.reportTime);})),
+                h("button",{type:"button",onClick:function(){setTab("upload");},className:"px-3 py-1.5 rounded-lg bg-[#0c2340] text-white text-xs font-bold"},"+ Завантажити Л-1"),
+                latest&&h("button",{type:"button",onClick:function(){setSelId(latest.id);setTab("reports");},className:"px-3 py-1.5 rounded-lg border text-xs font-bold"},"Відкрити звіт")
+              )
+            ),
+            ice&&h("div",{className:"grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"},
+              kpi("Бюлетенів Л-1", iceReps.length, "У базі"),
+              kpi("Портів працює", (ice.workingPortsCount||0)+"/"+(ice.totalPortsCount||0), "Останній бюлетень", "text-emerald-700"),
+              kpi("Каналів відкрито", (ice.openCanalsCount||0)+"/"+(ice.totalCanalsCount||0), "Бистре / БДЛК / ХМК"),
+              kpi("Лід на портах", ice.icePortsCount||0, "Дрейфуючий / припай", (ice.icePortsCount>0?"text-amber-700":"text-emerald-700")),
+              kpi("Лід на каналах", ice.iceCanalsCount||0, "Льодові явища"),
+              kpi("Плавзасобів", (ice.vesselsSummary||[]).length, "Буксири, катери")
+            )
+          ),
+          ice&&h("div",{className:"card p-0 overflow-hidden"},
+            h("div",{className:"px-4 py-3 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2"},
+              h("h3",{className:"text-sm font-extrabold text-[#0c2340]"},"Об’єкти моніторингу"),
+              h("span",{className:"text-[11px] text-slate-500 font-mono"},recs.length+" записів")
+            ),
+            h("div",{className:"overflow-x-auto max-h-[28rem]"},
+              h("table",{className:"w-full text-left text-[11px] border-collapse"},
+                h("thead",{className:"bg-slate-100 sticky top-0 text-slate-700"},
+                  h("tr",null,
+                    h("th",{className:"p-2.5"},"Об’єкт / Сектор"),
+                    h("th",{className:"p-2.5"},"Рівень води"),
+                    h("th",{className:"p-2.5"},"Льодова обстановка"),
+                    h("th",{className:"p-2.5"},"Вітер / Т° / Вид."),
+                    h("th",{className:"p-2.5"},"Судна / Заходи"),
+                    h("th",{className:"p-2.5"},"Стан")
+                  )
+                ),
+                h("tbody",{className:"divide-y"},
+                  recs.map(function(row, idx){
+                    return h("tr",{key:idx,className:row.hasIce?"bg-amber-50/70":"hover:bg-slate-50"},
+                      h("td",{className:"p-2.5 align-top"},
+                        h("div",{className:"font-bold text-[#0c2340]"},row.objectName),
+                        h("div",{className:"text-[10px] text-slate-500"},row.sector||""),
+                        h("div",{className:"text-[10px] text-slate-400"},row.kind==="canal"?"Канал":"Порт")
+                      ),
+                      h("td",{className:"p-2.5 align-top font-mono whitespace-nowrap"},row.waterLevel||"—"),
+                      h("td",{className:"p-2.5 align-top "+(row.hasIce?"font-bold text-amber-900":"text-slate-700")},row.iceCondition||"—"),
+                      h("td",{className:"p-2.5 align-top text-slate-700"},
+                        [row.wind?("Вітер: "+row.wind):"", row.airTemp?("Тпов: "+row.airTemp):"", row.waterTemp?("Тводи: "+row.waterTemp):"", row.visibility?("Вид: "+row.visibility):""].filter(Boolean).join(" · ")||"—"),
+                      h("td",{className:"p-2.5 align-top text-slate-700 max-w-xs"},
+                        (row.vessels&&row.vessels.length?row.vessels.join(", "):"")+(row.note?((row.vessels&&row.vessels.length?" | ":"")+row.note.slice(0,160)):((!row.vessels||!row.vessels.length)&&!row.note)?"—":"")),
+                      h("td",{className:"p-2.5 align-top whitespace-nowrap"},
+                        h("span",{className:"px-2 py-0.5 rounded-full text-[10px] font-bold "+(row.isOpenOrWorking?"bg-emerald-100 text-emerald-800":"bg-slate-200 text-slate-700")},row.workStatus||"—")
+                      )
+                    );
+                  })
+                )
+              )
+            )
+          ),
+          ice&&(ice.vesselsSummary||[]).length>0&&h("div",{className:"card p-4"},
+            h("h3",{className:"text-sm font-bold text-[#0c2340] mb-2"},"Залучені плавзасоби / заходи"),
+            h("div",{className:"flex flex-wrap gap-1.5"},
+              ice.vesselsSummary.map(function(v,i){return h("span",{key:i,className:"px-2 py-1 rounded-lg bg-sky-50 border border-sky-100 text-[11px] font-medium text-sky-900"},v);})
+            )
+          ),
+          !ice&&h("div",{className:"card p-10 text-center text-slate-500 text-sm"},"Немає даних льодового моніторингу. Завантажте файл «Льодова Л-1» (DOCX або PDF).")
+        );
+      })(),
+
       tab==="incidents"&&h("div",{className:"space-y-6"},
         portsGridWidget,
         h("div",{className:"card p-5 space-y-4"},
