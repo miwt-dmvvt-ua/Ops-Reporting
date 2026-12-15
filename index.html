@@ -1037,7 +1037,13 @@ function LeafletMaritimeMap(props){
               })
             });
           }
-          if(!cancelled) setPortWeather({loading:false,error:null,updatedAt:new Date().toISOString(),items:items});
+          if(!cancelled){
+            setPortWeather({loading:false,error:null,updatedAt:new Date().toISOString(),items:items});
+            try{
+              var dayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Kyiv"});
+              localStorage.setItem("ops_ice_daily_v1", JSON.stringify({date:dayKey, at:new Date().toISOString(), ports:items.length}));
+            }catch(e){}
+          }
         }catch(ex){
           if(!cancelled) setPortWeather({loading:false,error:String(ex.message||ex),updatedAt:null,items:[]});
         }
@@ -1513,6 +1519,8 @@ React.useEffect(function(){syncFromSupabase();},[]);
     var todayStr=(function(){try{return new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Kyiv"});}catch(e){return new Date().toISOString().slice(0,10);}})();
     var todayIceReceived=allIceRepsSorted.some(function(r){return normDateStr(r.reportDate)===normDateStr(todayStr);});
     var lastIceDate=latestIceForAlert?latestIceForAlert.reportDate:null;
+    var dailyJamMeta=(function(){try{return JSON.parse(localStorage.getItem("ops_ice_daily_v1")||"null");}catch(e){return null;}})();
+    var dailyJamUpdatedToday=!!(dailyJamMeta&&dailyJamMeta.date===todayStr);
     // Тренди заторів
     var iceTrend=(function(){
       var n=iceHistorySeries.length;
@@ -1534,6 +1542,69 @@ React.useEffect(function(){syncFromSupabase();},[]);
         if(iceHistorySeries[i].icePorts>0||iceHistorySeries[i].iceCanals>0) streak++; else break;
       }
       return {slopePorts:dP,slopeCanals:dC,label:label,deltaPorts:dP,deltaCanals:dC,topPorts:topPorts,streak:streak};
+    })();
+
+    // Вплив вітру на затори (з записів Л-1 + поточна погода)
+    var windJamAnalysis=(function(){
+      var samples=[];
+      allIceRepsSorted.forEach(function(r){
+        var ib=r.rawPayload&&r.rawPayload.iceBulletin; if(!ib) return;
+        (ib.records||[]).forEach(function(rec){
+          var wtxt=rec.wind||"";
+          var sp=null;
+          var m1=wtxt.match(/=\s*(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)/);
+          var m2=wtxt.match(/=\s*(\d+(?:[.,]\d+)?)\s*м/);
+          var m3=wtxt.match(/=\s*(\d+)\s*бал/);
+          if(m1) sp=(Number(m1[1].replace(",","."))+Number(m1[2].replace(",",".")))/2;
+          else if(m2) sp=Number(m2[1].replace(",","."));
+          else if(m3) sp=Number(m3[1])*2; // грубо: бал → м/с
+          var dir=(wtxt.match(/^([A-ZА-ЯІЇЄҐ]{1,4})\s*=/i)||[])[1]||null;
+          samples.push({
+            date:r.reportDate, object:rec.objectName, kind:rec.kind,
+            hasIce:!!rec.hasIce, closed:rec.kind==="canal"&&!rec.isOpenOrWorking,
+            windMs:sp, windDir:dir, windRaw:wtxt, isOpen:!!rec.isOpenOrWorking
+          });
+        });
+      });
+      var withWind=samples.filter(function(x){return x.windMs!=null && !isNaN(x.windMs);});
+      var iceW=withWind.filter(function(x){return x.hasIce;});
+      var noIceW=withWind.filter(function(x){return !x.hasIce;});
+      var avg=function(arr){return arr.length?arr.reduce(function(s,x){return s+x.windMs;},0)/arr.length:null;};
+      var avgIce=avg(iceW), avgNo=avg(noIceW);
+      // by direction
+      var byDir={};
+      withWind.forEach(function(x){
+        var d=(x.windDir||"?").toUpperCase();
+        if(!byDir[d]) byDir[d]={n:0,ice:0,closed:0,sum:0};
+        byDir[d].n++; byDir[d].sum+=x.windMs; if(x.hasIce) byDir[d].ice++; if(x.closed) byDir[d].closed++;
+      });
+      var dirStats=Object.keys(byDir).map(function(d){
+        var o=byDir[d];
+        return {dir:d, n:o.n, avgMs:o.sum/o.n, iceRate:o.n?o.ice/o.n:0, closedRate:o.n?o.closed/o.n:0};
+      }).sort(function(a,b){return b.iceRate-a.iceRate || b.n-a.n;});
+      // bins of wind speed vs ice rate
+      var bins=[{lo:0,hi:3,label:"0–3 м/с"},{lo:3,hi:7,label:"3–7 м/с"},{lo:7,hi:12,label:"7–12 м/с"},{lo:12,hi:99,label:">12 м/с"}].map(function(b){
+        var sub=withWind.filter(function(x){return x.windMs>=b.lo && x.windMs<b.hi;});
+        var ice=sub.filter(function(x){return x.hasIce;}).length;
+        return {label:b.label, n:sub.length, iceRate:sub.length?ice/sub.length:0, closed:sub.filter(function(x){return x.closed;}).length};
+      });
+      var insight="Недостатньо спостережень із швидкістю вітру в Л-1.";
+      if(withWind.length>=5){
+        if(avgIce!=null && avgNo!=null){
+          if(avgIce>avgNo+1.5) insight="При льодових явищах середній вітер вищий ("+avgIce.toFixed(1)+" vs "+avgNo.toFixed(1)+" м/с) — вітер сприяє дрейфу криги/заторам.";
+          else if(avgNo>avgIce+1.5) insight="Лід частіше фіксується при слабшому вітрі ("+avgIce.toFixed(1)+" vs "+avgNo.toFixed(1)+" м/с) — типові умови для припаю/шуги.";
+          else insight="Середній вітер при льоді та без нього близький ("+(avgIce!=null?avgIce.toFixed(1):"—")+" / "+(avgNo!=null?avgNo.toFixed(1):"—")+" м/с).";
+        }
+        if(dirStats.length && dirStats[0].iceRate>=0.4 && dirStats[0].n>=2){
+          insight+=" Напрям із найвищою часткою льоду: "+dirStats[0].dir+" ("+Math.round(100*dirStats[0].iceRate)+"%).";
+        }
+      }
+      // live weather strong wind near ice ports
+      var liveRisk=[];
+      (portWeather.items||[]).forEach(function(it){
+        if(it.wind!=null && it.wind>=10) liveRisk.push({name:it.name, wind:it.wind, temp:it.temp});
+      });
+      return {samples:withWind.length, avgIce:avgIce, avgNo:avgNo, dirStats:dirStats.slice(0,6), bins:bins, insight:insight, liveRisk:liveRisk};
     })();
     var navTabs=[["overview","📊 Огляд та аналітика"],["calendar","📅 Календар звітів"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"],["projects","📁 Проєкти"],["proposals","💡 Пропозиції"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"],["ice","❄ Льодова обстановка ("+iceRepsCount+")"]]:[]).concat(sess.role==="admin"?[["audit","🧾 Журнал подій"],["admin","🛡 Адміністрування"]]:[]);
 
@@ -1591,7 +1662,15 @@ React.useEffect(function(){syncFromSupabase();},[]);
       h("div",{className:"grid lg:grid-cols-12 gap-5 items-stretch"},
         h("div",{className:"lg:col-span-8 rounded-xl border overflow-hidden bg-slate-50/70 p-2.5 flex flex-col justify-between gap-2.5"},
           (mapMode==="gis"&&window.L)
-            ? h(LeafletMaritimeMap,{ampu:latestAmpu,selPort:selPort,selCanal:selCanal,onSelectPort:function(n){setSelCanal(null);setSelPort(n);},onSelectCanal:function(c){setSelCanal(c);}})
+            ? h("div",{className:"space-y-2"},
+              h(LeafletMaritimeMap,{ampu:latestAmpu,selPort:selPort,selCanal:selCanal,onSelectPort:function(n){setSelCanal(null);setSelPort(n);},onSelectCanal:function(c){setSelCanal(c);}}),
+              h("div",{className:"flex flex-wrap gap-2 text-[10px] px-1 text-slate-600"},
+                h("span",{className:"font-bold text-[#0c2340]"},"Судноплавні шляхи:"),
+                h("span",{className:"inline-flex items-center gap-1"},h("span",{className:"w-6 h-0.5 bg-emerald-600 inline-block"}), " відкрито"),
+                h("span",{className:"inline-flex items-center gap-1"},h("span",{className:"w-6 h-0.5 bg-rose-600 inline-block"}), " закрито"),
+                h("span",{className:"text-slate-500"},"Суліна · Бистре · БДЛК/ХМК · Укр. морський коридор (Велика Одеса)")
+              )
+            )
             : h("svg",{viewBox:"0 0 920 360",className:"w-full h-auto max-h-[345px] rounded-lg"},
                 h("defs",null,h("linearGradient",{id:"seaGrad",x1:"0",y1:"0",x2:"0",y2:"1"},h("stop",{offset:"0%",stopColor:"#e0f2fe"}),h("stop",{offset:"100%",stopColor:"#bae6fd"})),h("linearGradient",{id:"landGrad",x1:"0",y1:"0",x2:"0",y2:"1"},h("stop",{offset:"0%",stopColor:"#e2e8f0"}),h("stop",{offset:"100%",stopColor:"#f1f5f9"}))),
                 h("rect",{x:0,y:0,width:920,height:360,fill:"url(#seaGrad)"}),
@@ -1742,7 +1821,8 @@ React.useEffect(function(){syncFromSupabase();},[]);
           todayIceReceived
             ? h("span",{className:"text-emerald-700 font-bold"},"за сьогодні ("+todayStr+") отримано та розпізнано")
             : h("span",{className:"text-amber-800 font-bold"},"за сьогодні ("+todayStr+") ще не завантажено"),
-          lastIceDate&&h("span",{className:"text-slate-500 font-mono ml-2"},"· Останній у базі: "+lastIceDate)
+          lastIceDate&&h("span",{className:"text-slate-500 font-mono ml-2"},"· Останній у базі: "+lastIceDate),
+          h("span",{className:"text-slate-500 font-mono ml-2"},"· Погода: "+(dailyJamUpdatedToday?"оновлено сьогодні":(dailyJamMeta&&dailyJamMeta.at?("було "+new Date(dailyJamMeta.at).toLocaleString("uk-UA")):"ще не оновлювалась")))
         ),
         h("div",{className:"flex flex-wrap gap-2"},
           h("button",{type:"button",onClick:function(){setTab("upload");},className:"px-2.5 py-1 rounded-lg bg-[#0c2340] text-white text-[11px] font-bold"},"Завантажити Л-1"),
