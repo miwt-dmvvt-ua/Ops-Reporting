@@ -800,6 +800,17 @@ h1,h2,h3,h4,.font-display{font-family:'Manrope',system-ui,sans-serif}
     {name:"Морський порт Миколаїв",label:"Миколаїв",x:692,y:66,lx:706,ly:70,ta:"start",lat:46.942,lng:31.988},
     {name:"СМП «Ольвія»",label:"СМП Ольвія",x:698,y:102,lx:712,ly:106,ta:"start",lat:46.842,lng:31.958}
   ];
+  var WEATHER_PORTS=[
+    {name:"Морський порт Рені",lat:45.451,lng:28.273},
+    {name:"Морський порт Ізмаїл",lat:45.337,lng:28.818},
+    {name:"Морський порт Усть-Дунайськ",lat:45.457,lng:29.596},
+    {name:"Морський порт Миколаїв",lat:46.942,lng:31.988},
+    {name:"СМП «Ольвія»",lat:46.842,lng:31.958},
+    {name:"Морський порт Білгород-Дністровський",lat:46.197,lng:30.351},
+    {name:"Морський порт Чорноморськ",lat:46.318,lng:30.654},
+    {name:"Морський порт Одеса",lat:46.489,lng:30.748},
+    {name:"Морський порт Південний",lat:46.605,lng:31.026}
+  ];
   var MPRS_SHORT={distress_signals:"Сигнали лиха",sar_operations:"SAR операції",persons_rescued:"Врятовано осіб",medical_consultations:"Мед. конс.",medical_evacuations:"Медевакуації",aviation_sar:"Авіація SAR",war_zone_escort:"Прохід суден",emergency_vessels:"Плавзасоби",mas_assistance:"Допомога MAS",safety_calls:"Safety"};
 
   var h = React.createElement;
@@ -904,6 +915,8 @@ function LeafletMaritimeMap(props){
     var _entFilter=React.useState("all"),entFilter=_entFilter[0],setEntFilter=_entFilter[1];
     var _adminView=React.useState(function(){try{return sessionStorage.getItem("ops_admin_view")||"all";}catch(e){return "all";}}),adminView=_adminView[0],setAdminView=_adminView[1];
     var _activeEntDash=React.useState(null),activeEntDash=_activeEntDash[0],setActiveEntDash=_activeEntDash[1];
+    var _dismissedCanalAlert=React.useState(""),dismissedCanalAlert=_dismissedCanalAlert[0],setDismissedCanalAlert=_dismissedCanalAlert[1];
+    var _portWeather=React.useState({loading:false,error:null,updatedAt:null,items:[]}),portWeather=_portWeather[0],setPortWeather=_portWeather[1];
     var _adminChartMode=React.useState("all"),adminChartMode=_adminChartMode[0],setAdminChartMode=_adminChartMode[1];
     var _mprsMetric=React.useState("safety_calls"),mprsMetric=_mprsMetric[0],setMprsMetric=_mprsMetric[1];
     var _adminMetric=React.useState("safety_calls"),adminMetric=_adminMetric[0],setAdminMetric=_adminMetric[1];
@@ -1001,7 +1014,40 @@ function LeafletMaritimeMap(props){
       }catch(ex){ setSyncStatus("Помилка Supabase: "+(ex.message||ex)); if($("connBadge"))$("connBadge").textContent="Помилка з'єднання з Supabase"; }
     }
 
-    React.useEffect(function(){syncFromSupabase();},[]);
+    
+    React.useEffect(function(){
+      var cancelled=false;
+      async function loadWeather(){
+        setPortWeather(function(prev){return Object.assign({},prev,{loading:true,error:null});});
+        try{
+          var items=[];
+          for(var i=0;i<WEATHER_PORTS.length;i++){
+            var wp=WEATHER_PORTS[i];
+            var url="https://api.open-meteo.com/v1/forecast?latitude="+wp.lat+"&longitude="+wp.lng+"&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&forecast_days=3&timezone=Europe%2FKyiv";
+            var res=await fetch(url);
+            if(!res.ok) throw new Error("Open-Meteo HTTP "+res.status);
+            var data=await res.json();
+            var cur=data.current||{};
+            var daily=data.daily||{};
+            items.push({
+              name:wp.name, lat:wp.lat, lng:wp.lng,
+              temp:cur.temperature_2m, wind:cur.wind_speed_10m, windDir:cur.wind_direction_10m, code:cur.weather_code,
+              daily:(daily.time||[]).map(function(d,idx){
+                return {date:d, tMax:daily.temperature_2m_max&&daily.temperature_2m_max[idx], tMin:daily.temperature_2m_min&&daily.temperature_2m_min[idx], precip:daily.precipitation_sum&&daily.precipitation_sum[idx], windMax:daily.wind_speed_10m_max&&daily.wind_speed_10m_max[idx], code:daily.weather_code&&daily.weather_code[idx]};
+              })
+            });
+          }
+          if(!cancelled) setPortWeather({loading:false,error:null,updatedAt:new Date().toISOString(),items:items});
+        }catch(ex){
+          if(!cancelled) setPortWeather({loading:false,error:String(ex.message||ex),updatedAt:null,items:[]});
+        }
+      }
+      loadWeather();
+      var t=setInterval(loadWeather, 30*60*1000);
+      return function(){cancelled=true; clearInterval(t);};
+    },[]);
+
+React.useEffect(function(){syncFromSupabase();},[]);
     React.useEffect(function(){
       var expBtn=$("exportZipBtn"),authBtn=$("authActionBtn"),roleTag=$("roleTag");
       if(expBtn)expBtn.style.display=(sess&&sess.role==="admin")?"":"none";
@@ -1423,6 +1469,72 @@ function LeafletMaritimeMap(props){
     var visiblePorts=(latestAmpu?.portStatuses||[]).filter(function(p){return portStatusFilter==="all"||p.powerStatus===portStatusFilter;});
     var trendButtons=[["line","Line"],["bar","Bar"],["area","Area"],["scatter","Scatter"]], chartRangeButtons=[["7d","7д"],["14d","14д"],["30d","30д"],["90d","90д"],["ytd","Рік"],["all","Усі"]], distButtons=[["donut","Donut"],["pie","Pie"],["bar","Bar"],["radar","Radar"],["radial","Radial"],["treemap","Treemap"]];
     var iceRepsCount=db.reports.filter(function(r){return r.rawPayload&&r.rawPayload.iceBulletin;}).length;
+    var allIceRepsSorted=db.reports.filter(function(r){return r.rawPayload&&r.rawPayload.iceBulletin;}).slice().sort(function(a,b){return (normDateStr(a.reportDate)+(a.reportTime||"")).localeCompare(normDateStr(b.reportDate)+(b.reportTime||""));});
+    var latestIceForAlert=allIceRepsSorted.length?allIceRepsSorted[allIceRepsSorted.length-1]:null;
+    var closedCanalAlerts=(function(){
+      var list=[], seen={};
+      function pushC(name, reason, src, date, time){
+        var k=String(name)+"|"+String(date)+"|"+String(time);
+        if(seen[k]) return; seen[k]=1;
+        list.push({canalName:name, reason:reason||"Закрито", source:src, reportDate:date, reportTime:time});
+      }
+      var ampuList=db.reports.filter(function(r){return r.reportType==="ampu_bulletin";}).slice().sort(function(a,b){return (normDateStr(b.reportDate)+(b.reportTime||"")).localeCompare(normDateStr(a.reportDate)+(a.reportTime||""));});
+      var lastAmpu=ampuList[0]||null;
+      if(lastAmpu&&lastAmpu.canalStatuses){
+        lastAmpu.canalStatuses.forEach(function(c){
+          if(c && c.isOpen===false) pushC(c.canalName, c.reason||c.statusText, (lastAmpu.rawPayload&&lastAmpu.rawPayload.iceBulletin)?"Л-1 / АМПУ":"Бюлетень АМПУ", lastAmpu.reportDate, lastAmpu.reportTime);
+        });
+      }
+      if(latestIceForAlert&&latestIceForAlert.rawPayload&&latestIceForAlert.rawPayload.iceBulletin){
+        (latestIceForAlert.rawPayload.iceBulletin.records||[]).forEach(function(rec){
+          if(rec.kind==="canal"&&!rec.isOpenOrWorking) pushC(rec.objectName, rec.workStatus||rec.iceCondition, "Льодовий Л-1", latestIceForAlert.reportDate, latestIceForAlert.reportTime);
+        });
+      }
+      return list;
+    })();
+    var canalAlertKey=closedCanalAlerts.map(function(x){return x.canalName+x.reportDate+x.reportTime;}).join(";")||"none";
+    var showCanalAlert=closedCanalAlerts.length>0 && dismissedCanalAlert!==canalAlertKey;
+    var iceHistorySeries=allIceRepsSorted.map(function(r){
+      var ib=r.rawPayload.iceBulletin||{};
+      var recs=ib.records||[];
+      var jamPorts=recs.filter(function(x){return x.kind==="port"&&x.hasIce;}).map(function(x){return x.objectName;});
+      var jamCanals=recs.filter(function(x){return x.kind==="canal"&&x.hasIce;}).map(function(x){return x.objectName;});
+      return {
+        id:r.id, date:r.reportDate, time:r.reportTime, doc:ib.documentNumber||"Л-1",
+        icePorts:ib.icePortsCount!=null?ib.icePortsCount:jamPorts.length,
+        iceCanals:ib.iceCanalsCount!=null?ib.iceCanalsCount:jamCanals.length,
+        workingPorts:ib.workingPortsCount!=null?ib.workingPortsCount:null,
+        totalPorts:ib.totalPortsCount!=null?ib.totalPortsCount:null,
+        jamPorts:jamPorts, jamCanals:jamCanals,
+        closedCanals:recs.filter(function(x){return x.kind==="canal"&&!x.isOpenOrWorking;}).map(function(x){return x.objectName;})
+      };
+    });
+    var iceJamEvents=iceHistorySeries.filter(function(x){return x.icePorts>0||x.iceCanals>0;});
+    var todayStr=(function(){try{return new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Kyiv"});}catch(e){return new Date().toISOString().slice(0,10);}})();
+    var todayIceReceived=allIceRepsSorted.some(function(r){return normDateStr(r.reportDate)===normDateStr(todayStr);});
+    var lastIceDate=latestIceForAlert?latestIceForAlert.reportDate:null;
+    // Тренди заторів
+    var iceTrend=(function(){
+      var n=iceHistorySeries.length;
+      if(n<2) return {slopePorts:0,slopeCanals:0,label:"Недостатньо даних",deltaPorts:0,deltaCanals:0,topPorts:[],streak:0};
+      var half=Math.max(1,Math.floor(n/2));
+      var first=iceHistorySeries.slice(0,half), last=iceHistorySeries.slice(n-half);
+      var avg=function(arr,key){return arr.reduce(function(s,x){return s+(Number(x[key])||0);},0)/arr.length;};
+      var aP=avg(first,"icePorts"), bP=avg(last,"icePorts"), aC=avg(first,"iceCanals"), bC=avg(last,"iceCanals");
+      var dP=bP-aP, dC=bC-aC;
+      var label= (dP>0.15||dC>0.15) ? "Зростання льодових явищ" : ((dP<-0.15||dC<-0.15) ? "Спад льодових явищ" : "Стабільно");
+      var freq={};
+      iceHistorySeries.forEach(function(row){
+        (row.jamPorts||[]).forEach(function(p){freq[p]=(freq[p]||0)+1;});
+        (row.jamCanals||[]).forEach(function(p){freq[p]=(freq[p]||0)+1;});
+      });
+      var topPorts=Object.keys(freq).map(function(k){return{name:k,count:freq[k]};}).sort(function(a,b){return b.count-a.count;}).slice(0,5);
+      var streak=0;
+      for(var i=iceHistorySeries.length-1;i>=0;i--){
+        if(iceHistorySeries[i].icePorts>0||iceHistorySeries[i].iceCanals>0) streak++; else break;
+      }
+      return {slopePorts:dP,slopeCanals:dC,label:label,deltaPorts:dP,deltaCanals:dC,topPorts:topPorts,streak:streak};
+    })();
     var navTabs=[["overview","📊 Огляд та аналітика"],["calendar","📅 Календар звітів"],["reports","📑 Реєстр звітів ("+scopedReports.length+")"],["upload",editingRepId?"✏️ Коригування звіту":"📥 Подати звіт (PDF / DOCX / Вручну)"],["projects","📁 Проєкти"],["proposals","💡 Пропозиції"]].concat(viewProfile!=="mprs"&&viewProfile!=="custom"?[["incidents","⚠ Інциденти та порти ("+allIncidents.length+")"],["ice","❄ Льодова обстановка ("+iceRepsCount+")"]]:[]).concat(sess.role==="admin"?[["audit","🧾 Журнал подій"],["admin","🛡 Адміністрування"]]:[]);
 
     var topologyWidget=latestAmpu&&h("div",{className:"card p-5"},
@@ -1601,6 +1713,42 @@ function LeafletMaritimeMap(props){
         h("div",{className:"flex items-center gap-2 text-[11px] font-mono text-slate-500"},h("span",{className:"inline-block w-2 h-2 rounded-full "+(syncStatus.indexOf("Online")>=0?"bg-emerald-500":"bg-amber-500")}),h("span",null,syncStatus),h("button",{type:"button",onClick:syncFromSupabase,className:"px-2.5 py-1 rounded-lg border bg-white text-slate-700 font-semibold hover:bg-slate-50"},"↻ Оновити"))
       ),
 
+      showCanalAlert&&h("div",{className:"card p-4 border-l-4 border-rose-600 bg-rose-50/80 space-y-2"},
+        h("div",{className:"flex flex-wrap items-start justify-between gap-2"},
+          h("div",null,
+            h("div",{className:"text-sm font-extrabold text-rose-800"},"⚠ Алерт: закриті судноплавні канали"),
+            h("p",{className:"text-xs text-rose-700/90 mt-0.5"},"Зафіксовано закриття каналів у останніх бюлетенях АМПУ / льодових Л-1. Перевірте навігаційні обмеження.")
+          ),
+          h("div",{className:"flex flex-wrap gap-2"},
+            h("button",{type:"button",onClick:function(){setTab("ice");},className:"px-2.5 py-1 rounded-lg bg-rose-700 text-white text-[11px] font-bold"},"Льодова панель →"),
+            h("button",{type:"button",onClick:function(){setTab("incidents");},className:"px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 text-[11px] font-bold"},"Канали / порти"),
+            h("button",{type:"button",onClick:function(){setDismissedCanalAlert(canalAlertKey);},className:"px-2.5 py-1 rounded-lg bg-white border text-[11px] font-bold text-slate-600"},"Сховати")
+          )
+        ),
+        h("ul",{className:"text-xs space-y-1 mt-1"},
+          closedCanalAlerts.map(function(a,i){
+            return h("li",{key:i,className:"flex flex-wrap gap-x-2 gap-y-0.5 items-baseline"},
+              h("span",{className:"font-bold text-rose-900"},a.canalName),
+              h("span",{className:"text-slate-600"},a.reason),
+              h("span",{className:"font-mono text-slate-500"},a.reportDate+" "+(a.reportTime||"")),
+              h("span",{className:"px-1.5 py-0.5 rounded bg-white border text-[10px] font-semibold text-slate-600"},a.source)
+            );
+          })
+        )
+      ),
+      h("div",{className:"card p-3 flex flex-wrap items-center justify-between gap-2 border-l-4 "+(todayIceReceived?"border-emerald-500":"border-amber-400")},
+        h("div",{className:"text-xs"},
+          h("span",{className:"font-extrabold text-[#0c2340]"},"❄ Щоденний льодовий бюлетень Л-1: "),
+          todayIceReceived
+            ? h("span",{className:"text-emerald-700 font-bold"},"за сьогодні ("+todayStr+") отримано та розпізнано")
+            : h("span",{className:"text-amber-800 font-bold"},"за сьогодні ("+todayStr+") ще не завантажено"),
+          lastIceDate&&h("span",{className:"text-slate-500 font-mono ml-2"},"· Останній у базі: "+lastIceDate)
+        ),
+        h("div",{className:"flex flex-wrap gap-2"},
+          h("button",{type:"button",onClick:function(){setTab("upload");},className:"px-2.5 py-1 rounded-lg bg-[#0c2340] text-white text-[11px] font-bold"},"Завантажити Л-1"),
+          h("button",{type:"button",onClick:function(){setTab("ice");},className:"px-2.5 py-1 rounded-lg border text-[11px] font-bold"},"Історія / аналіз →")
+        )
+      ),
       tab==="overview"&&h("div",{className:"space-y-6"},
         sess.role==="admin"&&h("div",{className:"card p-3 flex flex-wrap items-center gap-2"},h("span",{className:"text-xs font-bold text-slate-600 mr-2"},"Профіль даних:"),[["mprs","КП «МПРС»"],["ampu","ДП «АМПУ»"],["all","Усі підприємства"]].map(function(v){return h("button",{key:v[0],type:"button",onClick:function(){setAdminView(v[0]);try{sessionStorage.setItem("ops_admin_view",v[0]);}catch(e){}},className:"px-3 py-1.5 rounded-lg text-xs font-bold "+(adminView===v[0]?"bg-[#0c2340] text-white":"bg-slate-100 text-slate-700 hover:bg-slate-200")},v[1]);})),
         viewProfile==="admin"&&h("div",{className:"grid sm:grid-cols-2 lg:grid-cols-4 gap-4"},db.enterprises.map(function(ent){var cnt=db.reports.filter(function(r){return r.enterpriseId===ent.id;}).length,last=db.reports.find(function(r){return r.enterpriseId===ent.id;});var isSelected=activeEntDash===ent.id;var isMprsEnt=/мпрс/i.test(ent.shortName||"")||/мпрс/i.test(ent.name||"");var isAmpuEnt=/ампу/i.test(ent.shortName||"")||/ампу/i.test(ent.name||"");return h("button",{key:ent.id,type:"button",onClick:function(){if(isMprsEnt||isAmpuEnt){setActiveEntDash(isSelected?null:ent.id);}else{setEntFilter(String(ent.id));setTab("reports");}},className:"card card-click p-4 text-left space-y-1.5 "+(isSelected?(isMprsEnt?"ring-2 ring-[#c59b27] border-[#c59b27]":"ring-2 ring-[#0284c7] border-[#0284c7]"):"")},h("div",{className:"flex items-center justify-between gap-2"},h("span",{className:"text-sm font-extrabold text-[#0c2340]"},ent.shortName),h("div",{className:"flex items-center gap-1.5"},(isMprsEnt||isAmpuEnt)&&h("span",{className:"px-1.5 py-0.5 rounded text-[10px] font-bold "+(isSelected?"bg-[#0c2340] text-white":"bg-slate-100 text-slate-700")},isSelected?"Сховати":"Дашборд"),h("span",{className:"px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-sky-100 text-sky-800"},cnt+" звітів"))),h("div",{className:"text-[11px] text-slate-500 truncate"},ent.name),h("div",{className:"text-[11px] font-mono text-slate-600 pt-1 border-t"},last?("Останній: "+last.reportDate+" "+last.reportTime):"Звітів ще немає"));})),
@@ -2095,7 +2243,135 @@ function LeafletMaritimeMap(props){
               ice.vesselsSummary.map(function(v,i){return h("span",{key:i,className:"px-2 py-1 rounded-lg bg-sky-50 border border-sky-100 text-[11px] font-medium text-sky-900"},v);})
             )
           ),
-          !ice&&h("div",{className:"card p-10 text-center text-slate-500 text-sm"},"Немає даних льодового моніторингу. Завантажте файл «Льодова Л-1» (DOCX або PDF).")
+          !ice&&h("div",{className:"card p-10 text-center text-slate-500 text-sm"},"Немає даних льодового моніторингу. Завантажте файл «Льодова Л-1» (DOCX або PDF)."),
+          h("div",{className:"card p-5 space-y-4 border-t-4 border-amber-500"},
+            h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
+              h("div",null,
+                h("h3",{className:"text-base font-extrabold text-[#0c2340]"},"📈 Історичний аналіз льодових явищ і заторів"),
+                h("p",{className:"text-xs text-slate-500"},"Агрегація по всіх розпізнаних бюлетенях Л-1 у базі ("+allIceRepsSorted.length+" шт.). «Затор/лід» = hasIce на порту або каналі.")
+              ),
+              h("div",{className:"flex flex-wrap gap-1.5 text-[11px] font-mono"},
+                h("span",{className:"px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold"},"Днів з льодом: "+iceJamEvents.length),
+                h("span",{className:"px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold"},"Усього Л-1: "+allIceRepsSorted.length)
+              )
+            ),
+            allIceRepsSorted.length===0
+              ? h("p",{className:"text-sm text-slate-500"},"Недостатньо історії. Завантажуйте Л-1 щодня — аналіз з’явиться автоматично.")
+              : h("div",{className:"space-y-3"},
+                  h("div",{className:"grid grid-cols-2 sm:grid-cols-4 gap-2.5"},
+                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
+                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Макс. портів з льодом"),
+                      h("div",{className:"text-xl font-extrabold font-mono text-amber-800"},Math.max.apply(null,[0].concat(iceHistorySeries.map(function(x){return x.icePorts;}))))
+                    ),
+                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
+                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Макс. каналів з льодом"),
+                      h("div",{className:"text-xl font-extrabold font-mono text-amber-800"},Math.max.apply(null,[0].concat(iceHistorySeries.map(function(x){return x.iceCanals;}))))
+                    ),
+                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
+                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Днів з закритими каналами"),
+                      h("div",{className:"text-xl font-extrabold font-mono text-rose-700"},iceHistorySeries.filter(function(x){return x.closedCanals&&x.closedCanals.length;}).length)
+                    ),
+                    h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
+                      h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},"Частка днів з льодом"),
+                      h("div",{className:"text-xl font-extrabold font-mono text-[#0c2340]"},(allIceRepsSorted.length?Math.round(100*iceJamEvents.length/allIceRepsSorted.length):0)+"%")
+                    )
+                  ),
+                  h("div",{className:"overflow-x-auto max-h-64 border rounded-xl"},
+                    h("table",{className:"w-full text-left text-[11px]"},
+                      h("thead",{className:"bg-slate-100 sticky top-0"},
+                        h("tr",null,
+                          h("th",{className:"p-2"},"Дата"),
+                          h("th",{className:"p-2"},"Бюлетень"),
+                          h("th",{className:"p-2"},"Порти з льодом"),
+                          h("th",{className:"p-2"},"Канали з льодом"),
+                          h("th",{className:"p-2"},"Закриті канали"),
+                          h("th",{className:"p-2"},"Працює портів")
+                        )
+                      ),
+                      h("tbody",{className:"divide-y"},
+                        iceHistorySeries.slice().reverse().map(function(row){
+                          return h("tr",{key:row.id,className:(row.icePorts>0||row.iceCanals>0)?"bg-amber-50/50":""},
+                            h("td",{className:"p-2 font-mono whitespace-nowrap"},row.date+" "+(row.time||"")),
+                            h("td",{className:"p-2 font-bold"},row.doc),
+                            h("td",{className:"p-2"},row.icePorts?(row.icePorts+(row.jamPorts.length?(" · "+row.jamPorts.join(", ")):"")):"—"),
+                            h("td",{className:"p-2"},row.iceCanals?(row.iceCanals+(row.jamCanals.length?(" · "+row.jamCanals.join(", ")):"")):"—"),
+                            h("td",{className:"p-2 text-rose-700 font-semibold"},(row.closedCanals&&row.closedCanals.length)?row.closedCanals.join(", "):"—"),
+                            h("td",{className:"p-2 font-mono"},row.workingPorts!=null?((row.workingPorts)+"/"+(row.totalPorts||"—")):"—")
+                          );
+                        })
+                      )
+                    )
+                  ),
+                  h("div",{className:"grid lg:grid-cols-2 gap-4"},
+                    h("div",{className:"p-4 rounded-xl border bg-white space-y-2"},
+                      h("h4",{className:"text-sm font-extrabold text-[#0c2340]"},"Тренд заторів / льодових явищ"),
+                      h("div",{className:"text-lg font-extrabold "+(iceTrend.label.indexOf("Зростання")>=0?"text-amber-700":(iceTrend.label.indexOf("Спад")>=0?"text-emerald-700":"text-slate-700"))},iceTrend.label),
+                      h("div",{className:"text-xs text-slate-600 space-y-1"},
+                        h("div",null,"Δ портів з льодом (2-га vs 1-ша половина ряду): ",h("b",{className:"font-mono"},(iceTrend.deltaPorts>=0?"+":"")+iceTrend.deltaPorts.toFixed(2))),
+                        h("div",null,"Δ каналів з льодом: ",h("b",{className:"font-mono"},(iceTrend.deltaCanals>=0?"+":"")+iceTrend.deltaCanals.toFixed(2))),
+                        h("div",null,"Поточна серія днів із льодом: ",h("b",{className:"font-mono"},iceTrend.streak))
+                      ),
+                      iceTrend.topPorts.length>0&&h("div",{className:"pt-2 border-t"},
+                        h("div",{className:"text-[10px] uppercase font-bold text-slate-500 mb-1"},"Найчастіше з льодом"),
+                        h("div",{className:"flex flex-wrap gap-1.5"},
+                          iceTrend.topPorts.map(function(tp){return h("span",{key:tp.name,className:"px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-100 text-[11px] font-semibold text-amber-900"},tp.name.replace("Морський порт ","")+": "+tp.count);})
+                        )
+                      )
+                    ),
+                    h("div",{className:"p-4 rounded-xl border bg-white space-y-2"},
+                      h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
+                        h("h4",{className:"text-sm font-extrabold text-[#0c2340]"},"Прогноз погоди по портах (Open-Meteo)"),
+                        h("button",{type:"button",onClick:function(){
+                          // trigger reload by resetting timestamp
+                          setPortWeather(function(prev){return Object.assign({},prev,{updatedAt:null});});
+                          // manual refetch
+                          (async function(){
+                            setPortWeather(function(prev){return Object.assign({},prev,{loading:true,error:null});});
+                            try{
+                              var items=[];
+                              for(var i=0;i<WEATHER_PORTS.length;i++){
+                                var wp=WEATHER_PORTS[i];
+                                var url="https://api.open-meteo.com/v1/forecast?latitude="+wp.lat+"&longitude="+wp.lng+"&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&forecast_days=3&timezone=Europe%2FKyiv";
+                                var res=await fetch(url);
+                                if(!res.ok) throw new Error("HTTP "+res.status);
+                                var data=await res.json();
+                                var cur=data.current||{}, daily=data.daily||{};
+                                items.push({name:wp.name,temp:cur.temperature_2m,wind:cur.wind_speed_10m,windDir:cur.wind_direction_10m,code:cur.weather_code,daily:(daily.time||[]).map(function(d,idx){return{date:d,tMax:daily.temperature_2m_max&&daily.temperature_2m_max[idx],tMin:daily.temperature_2m_min&&daily.temperature_2m_min[idx],precip:daily.precipitation_sum&&daily.precipitation_sum[idx],windMax:daily.wind_speed_10m_max&&daily.wind_speed_10m_max[idx]};})});
+                              }
+                              setPortWeather({loading:false,error:null,updatedAt:new Date().toISOString(),items:items});
+                            }catch(ex){ setPortWeather({loading:false,error:String(ex.message||ex),updatedAt:null,items:[]}); }
+                          })();
+                        },className:"px-2 py-1 rounded border text-[11px] font-bold"},portWeather.loading?"Оновлення…":"↻ Оновити")
+                      ),
+                      portWeather.error&&h("div",{className:"text-xs text-rose-600"},"Помилка погоди: "+portWeather.error),
+                      portWeather.updatedAt&&h("div",{className:"text-[10px] text-slate-400 font-mono"},"Оновлено: "+new Date(portWeather.updatedAt).toLocaleString("uk-UA")),
+                      h("div",{className:"overflow-x-auto max-h-56 border rounded-lg"},
+                        h("table",{className:"w-full text-left text-[11px]"},
+                          h("thead",{className:"bg-slate-50 sticky top-0"},h("tr",null,h("th",{className:"p-1.5"},"Порт"),h("th",{className:"p-1.5"},"Зараз °C"),h("th",{className:"p-1.5"},"Вітер"),h("th",{className:"p-1.5"},"3 дні (мін/макс)"))),
+                          h("tbody",{className:"divide-y"},
+                            (portWeather.items||[]).map(function(it){
+                              var d0=(it.daily&&it.daily[0])||{};
+                              var d1=(it.daily&&it.daily[1])||{};
+                              var d2=(it.daily&&it.daily[2])||{};
+                              var coldRisk=(it.temp!=null&&it.temp<=0)||(d0.tMin!=null&&d0.tMin<=0);
+                              return h("tr",{key:it.name,className:coldRisk?"bg-sky-50/80":""},
+                                h("td",{className:"p-1.5 font-semibold text-[#0c2340]"},it.name.replace("Морський порт ","")),
+                                h("td",{className:"p-1.5 font-mono "+(it.temp!=null&&it.temp<=0?"text-sky-800 font-bold":"")},it.temp!=null?it.temp+"°":"—"),
+                                h("td",{className:"p-1.5 font-mono"},it.wind!=null?(it.wind+" м/с"):"—"),
+                                h("td",{className:"p-1.5 font-mono text-slate-600"},
+                                  [d0,d1,d2].filter(function(d){return d.date;}).map(function(d){return (d.tMin!=null?d.tMin:"?")+"…"+(d.tMax!=null?d.tMax:"?");}).join(" | ")
+                                )
+                              );
+                            })
+                          )
+                        )
+                      ),
+                      h("p",{className:"text-[10px] text-slate-500"},"Підсвітка рядка — ризик при Т≤0°C (сприяє льодоутворенню). Дані: Open-Meteo, часовий пояс Europe/Kyiv.")
+                    )
+                  ),
+                  h("p",{className:"text-[11px] text-slate-500"},"Рекомендація: налаштуйте щоденний автоімпорт Л-1 з пошти (o.akimov@mtu.gov.ua) через scripts/ops_outlook_sync.py — тоді історія та алерти оновлюються без ручного завантаження.")
+                )
+          )
         );
       })(),
 
