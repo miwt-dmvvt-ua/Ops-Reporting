@@ -109,16 +109,64 @@ def to_iso_date(dmy):
 
 
 def extract_text_docx(path):
+    """Текст із word/document.xml у порядку документа.
+
+    Таби/розриви рядка -> пробіл (інакше «№ Л – 1» і дата в шапці зливаються в «1216.12.2026»),
+    клітинки таблиць розділяються « | », дубльований mc:Fallback пропускається.
+    """
     with zipfile.ZipFile(path) as z:
         xml_bytes = z.read("word/document.xml")
     root = ET.fromstring(xml_bytes)
-    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-    parts = []
-    for p in root.findall(".//w:p", ns):
-        line = "".join((t.text or "") for t in p.findall(".//w:t", ns)).strip()
-        if line:
-            parts.append(line)
-    return " ".join(parts)
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+    def local(el):
+        return el.tag.rsplit("}", 1)[-1]
+
+    def inline(el):
+        out = []
+        for c in el:
+            t = local(c)
+            if t == "t":
+                out.append(c.text or "")
+            elif t in ("tab", "br", "cr", "ptab"):
+                out.append(" ")
+            elif t == "noBreakHyphen":
+                out.append("-")
+            elif t in ("Fallback", "pPr", "rPr", "instrText", "delText"):
+                continue
+            else:
+                out.append(inline(c))
+        return "".join(out)
+
+    def blocks(parent, out):
+        for c in parent:
+            t = local(c)
+            if t == "p":
+                line = re.sub(r"\s+", " ", inline(c)).strip()
+                if line:
+                    out.append(line)
+            elif t == "tbl":
+                for tr in c:
+                    if local(tr) != "tr":
+                        continue
+                    cols = []
+                    for tc in tr:
+                        if local(tc) != "tc":
+                            continue
+                        sub = []
+                        blocks(tc, sub)
+                        cell = re.sub(r"\s+", " ", " ".join(sub)).strip()
+                        if cell:
+                            cols.append(cell)
+                    if cols:
+                        out.append(" | ".join(cols))
+            elif t in ("sdt", "sdtContent", "customXml", "ins", "smartTag", "AlternateContent", "Choice", "txbxContent"):
+                blocks(c, out)
+
+    body = root.find(W + "body")
+    out = []
+    blocks(body if body is not None else root, out)
+    return "\n".join(out)
 
 
 def extract_text_doc_via_word(path):
@@ -131,7 +179,9 @@ def extract_text_doc_via_word(path):
     doc = None
     try:
         doc = word.Documents.Open(os.path.abspath(path), ReadOnly=True, AddToRecentFiles=False)
-        return doc.Content.Text or ""
+        raw = doc.Content.Text or ""
+        # \x07 — кінець клітинки/рядка таблиці, \r — кінець абзацу, \t — таб
+        return raw.replace("\x07\x07", "\n").replace("\x07", " | ").replace("\r", "\n").replace("\t", " ").replace("\x0b", " ").replace("\x0c", " ")
     finally:
         if doc is not None:
             doc.Close(False)
@@ -275,11 +325,12 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
         clean, re.I,
     )) or bool(re.search(r"льодов(?:ий|а)\s+(?:бюлетень|обстановка)|Льодова\s+Л[-\s–—]*\d+", filename or "", re.I))
     if is_ice and not is_mprs:
-        # Номер форми: «№ Л – 12», «№ Л-2», у т.ч. злито з датою «№ Л – 1216.12.2026»
-        doc_m = re.search(
-            r"№\s*Л\s*[–—\-]?\s*(\d{1,3})(?=(?:\d{2}[./]\d{2}[./]\d{4})|\s|$)",
-            clean, re.I,
-        ) or re.search(r"Льодова\s+Л[-\s–—]*(\d{1,3})", filename or "", re.I)
+        # Номер форми: «№ Л – 12», «№ Л-2», «№ Л – –1»; терпимо до злиття з датою («№ Л – 1216.12.2026» -> 12)
+        doc_m = (
+            re.search(r"№\s*Л[\-–—−‑\s]*(\d{1,3})(?=\d{2}[./]\d{2}[./]\d{4}|\D|$)", clean, re.I)
+            or re.search(r"Льодов\w*[\s_]+Л[-\s_–—]*(\d{1,3})(?!\d)", clean, re.I)
+            or re.search(r"(?:^|[^А-Яа-яІіЇїЄєҐґA-Za-z])Л[-\s_–—]*(\d{1,3})(?!\d)", filename or "", re.I)
+        )
         if doc_m:
             doc_num = f"№ Л – {int(doc_m.group(1))}"
         else:
@@ -288,28 +339,41 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             "січня": "01", "лютого": "02", "березня": "03", "квітня": "04", "травня": "05", "червня": "06",
             "липня": "07", "серпня": "08", "вересня": "09", "жовтня": "10", "листопада": "11", "грудня": "12",
         }
-        dt_m = re.search(r"станом\s+на\s+(\d{1,2}[:.]\d{2})\s+(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})", clean, re.I)
+
+        def _fix_time(t):
+            t = t.replace(".", ":")
+            return "0" + t if len(t) == 4 else t
+
+        # 1) «станом на 06.00 16 грудня 2026 року» (також «06:00 год.»)
+        dt_m = re.search(
+            r"станом\s+на\s+(\d{1,2}[:.]\d{2})\s*(?:год\.?)?\s+(\d{1,2})\s+([а-яіїєґ'’ʼ]+)\s+(\d{4})", clean, re.I
+        )
+        # 2) «станом на 06.00 16.12.2026»
+        dt_n = None if dt_m else re.search(
+            r"станом\s+на\s+(\d{1,2}[:.]\d{2})\s*(?:год\.?)?\s+(\d{1,2})[./](\d{2})[./](\d{4})", clean, re.I
+        )
         if dt_m:
-            report_time = dt_m.group(1).replace(".", ":")
-            if len(report_time) == 4:
-                report_time = "0" + report_time
-            mo = months.get(dt_m.group(3).lower(), "12")
+            report_time = _fix_time(dt_m.group(1))
+            mo = months.get(dt_m.group(3).lower().replace("’", "'").replace("ʼ", "'"), "12")
             report_date = f"{dt_m.group(4)}-{mo}-{int(dt_m.group(2)):02d}"
             dmy = f"{int(dt_m.group(2)):02d}.{mo}.{dt_m.group(4)}"
+        elif dt_n:
+            report_time = _fix_time(dt_n.group(1))
+            report_date = f"{dt_n.group(4)}-{dt_n.group(3)}-{int(dt_n.group(2)):02d}"
+            dmy = f"{int(dt_n.group(2)):02d}.{dt_n.group(3)}.{dt_n.group(4)}"
         else:
-            dmy_m = re.search(r"(\d{2})[./](\d{2})[./](\d{4})", clean)
-            if dmy_m:
-                report_date = f"{dmy_m.group(3)}-{dmy_m.group(2)}-{dmy_m.group(1)}"
-                dmy = f"{dmy_m.group(1)}.{dmy_m.group(2)}.{dmy_m.group(3)}"
-            tm_m = re.search(r"\b(\d{1,2}[:.]\d{2})\b", clean)
-            if tm_m:
-                report_time = tm_m.group(1).replace(".", ":")
-                if len(report_time) == 4:
-                    report_time = "0" + report_time
+            # Запасні варіанти — лише з шапки «№ Л – N дд.мм.рррр» або з імені файлу, НІКОЛИ не з будь-якого
+            # збігу в тексті (інакше дата з приміток, напр. «від 20.05.2026», дає хибні «20:05 2026-05-20»).
+            hdr_m = re.search(r"№\s*Л[\-–—−‑\s]*\d{1,3}\s*(\d{2})[./](\d{2})[./](\d{4})", clean, re.I)
+            fn_m = re.search(r"(\d{2})[.\-_](\d{2})[.\-_](\d{4})", filename or "")
+            src_m = hdr_m or fn_m
+            if src_m:
+                report_date = f"{src_m.group(3)}-{src_m.group(2)}-{src_m.group(1)}"
+                dmy = f"{src_m.group(1)}.{src_m.group(2)}.{src_m.group(3)}"
         disp_m = re.search(
-            r"ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)",
+            r"ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ'’ʼ\-]+)",
             clean, re.I,
-        ) or re.search(r"Диспетчер[\s\S]{0,120}?([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)", clean, re.I)
+        ) or re.search(r"Диспетчер[\s\S]{0,160}?([А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ'’ʼ\-]+)", clean, re.I)
         dispatcher = disp_m.group(1).strip() if disp_m else "ДП «АМПУ»"
 
         # (ключі пошуку, канонічна назва, kind, сектор)
@@ -424,7 +488,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
                 "waterLevel": (re.sub(r"\s+", "", wl.group(1)) + " см") if wl else None,
                 "iceCondition": ice_txt,
                 "hasIce": has_ice,
-                "wind": wind.group(1).strip() if wind else None,
+                "wind": wind.group(1).strip().rstrip(".,;") if wind else None,
                 "airTemp": t_air.group(1).strip().replace(",", ".") if t_air else None,
                 "waterTemp": t_w.group(1).strip().replace(",", ".") if t_w else None,
                 "visibility": vis.group(1).strip() if vis else None,

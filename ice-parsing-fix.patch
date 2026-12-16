@@ -1,0 +1,393 @@
+--- repo_orig/index.html	2026-12-16 12:08:27.715387946 +0200
++++ repo/index.html	2026-12-16 12:10:48.727499802 +0200
+@@ -525,6 +525,49 @@
+   var DEFAULT_CANALS=["Канал Суліна","МПК гирло «Бистре»","Бузько-Дніпровсько-Лиманський канал","Херсонський морський канал","Український морський коридор (Велика Одеса)"];
+   var DEFAULT_PORTS=["Морський порт Південний","Морський порт Чорноморськ","Морський порт Одеса","Морський порт Ізмаїл","Морський порт Рені","Морський порт Усть-Дунайськ","Морський порт Миколаїв","СМП «Ольвія»","Морський порт Білгород-Дністровський"];
+   function toIsoDate(dmy){var p=dmy.split(".");return p[2]+"-"+p[1]+"-"+p[0];}
++  // Текст із word/document.xml у порядку документа. Таби/розриви рядка -> пробіл (інакше «№ Л – 1» і дата зливаються в «1216.12.2026»),
++  // клітинки таблиць -> «a | b | c», абзаци всередині клітинки розділяються пробілом, дубльований mc:Fallback пропускається.
++  function docxXmlToText(xmlStr){
++    var xmlDoc=new DOMParser().parseFromString(xmlStr,"application/xml");
++    var body=xmlDoc.getElementsByTagNameNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main","body")[0]||xmlDoc.getElementsByTagName("w:body")[0]||xmlDoc.documentElement;
++    function ln(n){return n.localName||String(n.tagName||"").replace(/^[^:]*:/,"");}
++    function inline(n){
++      var out="";
++      for(var c=n.firstChild;c;c=c.nextSibling){
++        if(c.nodeType!==1) continue;
++        var t=ln(c);
++        if(t==="t") out+=c.textContent||"";
++        else if(t==="tab"||t==="br"||t==="cr"||t==="ptab") out+=" ";
++        else if(t==="noBreakHyphen") out+="-";
++        else if(t==="Fallback"||t==="pPr"||t==="rPr"||t==="instrText"||t==="delText") continue;
++        else out+=inline(c);
++      }
++      return out;
++    }
++    function blocks(parent,out){
++      for(var c=parent.firstChild;c;c=c.nextSibling){
++        if(c.nodeType!==1) continue;
++        var t=ln(c);
++        if(t==="p"){ var s=inline(c).replace(/\s+/g," ").trim(); if(s) out.push(s); }
++        else if(t==="tbl"){
++          for(var r=c.firstChild;r;r=r.nextSibling){
++            if(r.nodeType!==1||ln(r)!=="tr") continue;
++            var cols=[];
++            for(var tc=r.firstChild;tc;tc=tc.nextSibling){
++              if(tc.nodeType!==1||ln(tc)!=="tc") continue;
++              var sub=[]; blocks(tc,sub);
++              var ct=sub.join(" ").replace(/\s+/g," ").trim();
++              if(ct) cols.push(ct);
++            }
++            if(cols.length) out.push(cols.join(" | "));
++          }
++        }
++        else if(t==="sdt"||t==="sdtContent"||t==="customXml"||t==="ins"||t==="smartTag"||t==="AlternateContent"||t==="Choice"||t==="txbxContent") blocks(c,out);
++      }
++    }
++    var out=[]; blocks(body,out);
++    return out.join("\n");
++  }
+   function extractCanalQueueNums(text){
+     var s=String(text||"");
+     var mIn=s.match(/(?:вх[іід.]*|заход[уі])\D{0,12}(\d+)/i);
+@@ -632,27 +675,38 @@
+       src = src.replace(/[ \t]+/g," ").replace(/\n+/g,"\n").trim();
+       var flat = src.replace(/\n/g," ");
+ 
+-      var docNoM = flat.match(/№\s*Л\s*[–—\-]?\s*(\d{1,3})(?=(?:\d{2}[.\/]\d{2}[.\/]\d{4})|\s|$)/i)
+-        || flat.match(/Льодова\s+Л[-\s–—]*(\d{1,3})/i)
+-        || (fname||"").match(/Л[-\s–—]*(\d{1,3})/i);
++      // Номер форми: «№ Л – 12», «№ Л-2», «№ Л – –1»; терпимо до злиття з датою («№ Л – 1216.12.2026» -> 12)
++      var DASH = "[\\-–—−‑\\s]*";
++      var docNoM = flat.match(new RegExp("№\\s*Л"+DASH+"(\\d{1,3})(?=\\d{2}[./]\\d{2}[./]\\d{4}|\\D|$)","i"))
++        || flat.match(/Льодов\w*[\s_]+Л[-\s_–—]*(\d{1,3})(?!\d)/i)
++        || (fname||"").match(/(?:^|[^А-Яа-яІіЇїЄєҐґA-Za-z])Л[-\s_–—]*(\d{1,3})(?!\d)/i);
+       var docNum = docNoM ? ("№ Л – " + String(parseInt(docNoM[1],10))) : "№ Л";
+ 
+       var months = {січня:"01",лютого:"02",березня:"03",квітня:"04",травня:"05",червня:"06",липня:"07",серпня:"08",вересня:"09",жовтня:"10",листопада:"11",грудня:"12"};
+       var pDate = (typeof reportDate!=="undefined"&&reportDate) || new Date().toISOString().slice(0,10);
+       var pTime = (typeof reportTime!=="undefined"&&reportTime) || "06:00";
+-      var dtM = flat.match(/станом\s+на\s+(\d{1,2}[:.]\d{2})\s+(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})/i);
++      var fixTime = function(t){ t=String(t).replace(".",":"); return t.length===4?"0"+t:t; };
++      // 1) «станом на 06.00 16 грудня 2026 року» (також «06:00 год.», «6.00»)
++      var dtM = flat.match(/станом\s+на\s+(\d{1,2}[:.]\d{2})\s*(?:год\.?)?\s+(\d{1,2})\s+([а-яіїєґ'’ʼ]+)\s+(\d{4})/i);
++      // 2) «станом на 06.00 16.12.2026»
++      var dtN = !dtM && flat.match(/станом\s+на\s+(\d{1,2}[:.]\d{2})\s*(?:год\.?)?\s+(\d{1,2})[./](\d{2})[./](\d{4})/i);
+       if(dtM){
+-        pTime = dtM[1].replace(".",":"); if(pTime.length===4) pTime="0"+pTime;
+-        pDate = dtM[4]+"-"+(months[(dtM[3]||"").toLowerCase()]||"12")+"-"+String(dtM[2]).padStart(2,"0");
++        pTime = fixTime(dtM[1]);
++        pDate = dtM[4]+"-"+(months[(dtM[3]||"").toLowerCase().replace(/[’ʼ]/g,"'")]||"12")+"-"+String(dtM[2]).padStart(2,"0");
++      } else if(dtN){
++        pTime = fixTime(dtN[1]);
++        pDate = dtN[4]+"-"+dtN[3]+"-"+String(dtN[2]).padStart(2,"0");
+       } else {
+-        var dmyM = flat.match(/(\d{2})[./.](\d{2})[./.](\d{4})/);
+-        if(dmyM) pDate = dmyM[3]+"-"+dmyM[2]+"-"+dmyM[1];
+-        var tmM = flat.match(/\b(\d{1,2}[:.]\d{2})\b/);
+-        if(tmM){ pTime = tmM[1].replace(".",":"); if(pTime.length===4) pTime="0"+pTime; }
++        // Запасні варіанти — лише з шапки/імені файлу, НІКОЛИ не з будь-якого збігу в тексті
++        // (інакше дата з приміток, напр. «від 20.05.2026», дає хибні «20:05 2026-05-20»).
++        var hdrM = flat.match(/№\s*Л[\-–—−‑\s]*\d{1,3}\s*(\d{2})[./](\d{2})[./](\d{4})/i);
++        var fnM = (fname||"").match(/(\d{2})[.\-_](\d{2})[.\-_](\d{4})/);
++        if(hdrM) pDate = hdrM[3]+"-"+hdrM[2]+"-"+hdrM[1];
++        else if(fnM) pDate = fnM[3]+"-"+fnM[2]+"-"+fnM[1];
+       }
+ 
+-      var dispMatch = flat.match(/ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)/i)
+-        || flat.match(/Диспетчер[\s\S]{0,120}?([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)/i);
++      var dispMatch = flat.match(/ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ'’ʼ\-]+)/i)
++        || flat.match(/Диспетчер[\s\S]{0,160}?([А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ'’ʼ\-]+)/i);
+       var dispatcher = dispMatch ? dispMatch[1].trim() : "ДП «АМПУ»";
+ 
+       var knownObjects = [
+@@ -696,7 +750,7 @@
+         var iceCondition = iceM ? iceM[0].trim() : (waterLevel ? "Дані про лід не зазначено" : "—");
+         var hasIce = /дрейфуючий\s+лід|припай|шуга|лід\s+\d/i.test(iceCondition) && !/льоду\s+немає/i.test(iceCondition);
+ 
+-        var windM = seg.match(/Вітер\s+([A-ZА-ЯІЇЄҐ]{1,4}\s*=\s*[^.|]{1,40}?)(?=\s*(?:Т\s*пов|Т\s*води|Видимість|Рівень|$))/i);
++        var windM = seg.match(/Вітер\s+([A-ZА-ЯІЇЄҐ]{1,4}\s*=\s*[^|]{1,40}?)(?=\.?\s*(?:Т\s*пов|Т\s*води|Видимість|Рівень|\||$))/i);
+         var wind = windM ? windM[1].trim().replace(/[,;]+$/,"") : null;
+         var tAirM = seg.match(/Т\s*пов\.\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
+         var tWaterM = seg.match(/Т\s*води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
+@@ -1293,17 +1347,31 @@
+       var sb=getSupabaseClient(); if(!sb) throw new Error("Supabase не підключено. Звіт не збережено на сервері; локальний режим не приймає цю операцію як успішну.");
+       var payload={enterprise_id:rep.enterpriseId,report_type:rep.reportType,report_date:rep.reportDate,report_time:rep.reportTime,period_start:rep.periodStart||null,period_end:rep.periodEnd||null,title:rep.title,dispatcher_name:rep.dispatcherName||null,source_filename:rep.sourceFilename||null,status:rep.status,units_on_duty:rep.unitsOnDuty??null,units_total:rep.unitsTotal??null,summary_notes:rep.summaryNotes||null,raw_payload:rep.rawPayload||null};
+       var rid=rep.id;
++      // Льодовий бюлетень Л, раніше збережений з ХИБНОЮ датою/часом (стара версія парсера), не повинен блокувати
++      // повторне завантаження того ж файлу: у такому разі запис оновлюється правильними даними.
++      var isIceRep=Boolean(rep.rawPayload&&rep.rawPayload.iceBulletin);
++      var sameStamp=function(d,t){return normDateStr(d)===normDateStr(rep.reportDate)&&String(t||"")===String(rep.reportTime||"");};
+       if(!isUpdate){
+         var localDup=db.reports.find(function(x){
+           return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
+         });
++        if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && !sameStamp(localDup.reportDate,localDup.reportTime)){
++          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&sameStamp(x.reportDate,x.reportTime);});
++          if(!clash){ isUpdate=true; rid=localDup.id; localDup=null; }
++        }
+         if(localDup) throw new Error("Дублікат: звіт за "+rep.reportDate+" "+rep.reportTime+" вже існує (ID #"+localDup.id+"). Для правок натисніть «✏️ Коригувати».");
++      }
++      if(!isUpdate){
+         var dupQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(1);
+         if(dupQ.error) throw dupQ.error;
+         if(dupQ.data&&dupQ.data.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupQ.data[0].id+").");
+         if(rep.sourceFilename){
+-          var fQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
+-          if(fQ.data&&fQ.data.length) throw new Error("Файл «"+rep.sourceFilename+"» вже завантажено раніше (ID #"+fQ.data[0].id+").");
++          var fQ=await sb.from("operational_reports").select("id,report_date,report_time,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
++          if(fQ.data&&fQ.data.length){
++            var fx=fQ.data[0];
++            if(isIceRep&&fx.raw_payload&&fx.raw_payload.iceBulletin&&!sameStamp(fx.report_date,fx.report_time)){ isUpdate=true; rid=fx.id; }
++            else throw new Error("Файл «"+rep.sourceFilename+"» вже завантажено раніше (ID #"+fx.id+").");
++          }
+         }
+       }
+       payload.id=isUpdate?rid:undefined;
+@@ -1501,44 +1569,7 @@
+               var zipDoc = await JSZip.loadAsync(abWord);
+               var docXmlFile = zipDoc.file("word/document.xml");
+               if(!docXmlFile) throw new Error("Файл word/document.xml не знайдено (можливо, пошкоджений або не Word-документ)");
+-              var xmlDoc = new DOMParser().parseFromString(await docXmlFile.async("string"), "application/xml");
+-              var W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+-              function cellText(node){
+-                var ts = node.getElementsByTagNameNS ? node.getElementsByTagNameNS(W,"t") : node.getElementsByTagName("w:t");
+-                if(!ts.length) ts = node.getElementsByTagName("w:t");
+-                var out=""; for(var ti=0;ti<ts.length;ti++) out += (ts[ti].textContent||"");
+-                return out.replace(/\s+/g," ").trim();
+-              }
+-              var parts = [];
+-              // tables first (structure-aware)
+-              var tables = xmlDoc.getElementsByTagNameNS ? xmlDoc.getElementsByTagNameNS(W,"tbl") : xmlDoc.getElementsByTagName("w:tbl");
+-              if(!tables.length) tables = xmlDoc.getElementsByTagName("w:tbl");
+-              for(var tb=0; tb<tables.length; tb++){
+-                var rows = tables[tb].getElementsByTagNameNS ? tables[tb].getElementsByTagNameNS(W,"tr") : tables[tb].getElementsByTagName("w:tr");
+-                if(!rows.length) rows = tables[tb].getElementsByTagName("w:tr");
+-                for(var ri=0; ri<rows.length; ri++){
+-                  var cells = rows[ri].getElementsByTagNameNS ? rows[ri].getElementsByTagNameNS(W,"tc") : rows[ri].getElementsByTagName("w:tc");
+-                  if(!cells.length) cells = rows[ri].getElementsByTagName("w:tc");
+-                  var cols=[];
+-                  for(var ci=0; ci<cells.length; ci++){
+-                    var ct = cellText(cells[ci]);
+-                    if(ct) cols.push(ct);
+-                  }
+-                  if(cols.length) parts.push(cols.join(" | "));
+-                }
+-              }
+-              // remaining paragraphs (headers, dispatcher)
+-              var paras = xmlDoc.getElementsByTagNameNS ? xmlDoc.getElementsByTagNameNS(W,"p") : xmlDoc.getElementsByTagName("w:p");
+-              if(!paras.length) paras = xmlDoc.getElementsByTagName("w:p");
+-              for(var pIdx=0; pIdx<paras.length; pIdx++){
+-                // skip paragraphs inside tables
+-                var parent = paras[pIdx].parentNode, inTbl=false;
+-                while(parent){ if((parent.localName||parent.tagName||"").replace(/^w:/,"")==="tc"||(parent.localName||"")==="tc"){inTbl=true;break;} parent=parent.parentNode; }
+-                if(inTbl) continue;
+-                var line = cellText(paras[pIdx]);
+-                if(line) parts.push(line);
+-              }
+-              text = parts.join("\n");
++              text = docxXmlToText(await docXmlFile.async("string"));
+             }
+           } else {
+             if(!window.pdfjsLib)throw new Error("PDF.js недоступний офлайн");
+@@ -1591,7 +1622,7 @@
+           var entId=ent.id;
+           var newRep=Object.assign({id:Date.now()+fIdx,enterpriseId:entId,status:sess.role==="admin"?"approved":"submitted",enterprise:{id:ent.id,code:ent.code,name:ent.name,shortName:ent.shortName,category:ent.category}},parsed);
+           var res=await persistReportToSupabase(newRep,false);
+-          db.reports.unshift(res.report); ok++;
++          db.reports=db.reports.filter(function(x){return String(x.id)!==String(res.report.id);}); db.reports.unshift(res.report); ok++;
+         }catch(ex){errs.push(file.name+": "+(ex.message||ex));}
+       }
+       var next=Object.assign({},db,{reports:db.reports.slice()}); saveDb(next); setDb(next);
+--- repo_orig/ops_outlook_sync.py	2026-12-16 12:08:27.715500849 +0200
++++ repo/ops_outlook_sync.py	2026-12-16 12:09:57.693540928 +0200
+@@ -109,16 +109,64 @@
+ 
+ 
+ def extract_text_docx(path):
++    """Текст із word/document.xml у порядку документа.
++
++    Таби/розриви рядка -> пробіл (інакше «№ Л – 1» і дата в шапці зливаються в «1216.12.2026»),
++    клітинки таблиць розділяються « | », дубльований mc:Fallback пропускається.
++    """
+     with zipfile.ZipFile(path) as z:
+         xml_bytes = z.read("word/document.xml")
+     root = ET.fromstring(xml_bytes)
+-    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+-    parts = []
+-    for p in root.findall(".//w:p", ns):
+-        line = "".join((t.text or "") for t in p.findall(".//w:t", ns)).strip()
+-        if line:
+-            parts.append(line)
+-    return " ".join(parts)
++    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
++
++    def local(el):
++        return el.tag.rsplit("}", 1)[-1]
++
++    def inline(el):
++        out = []
++        for c in el:
++            t = local(c)
++            if t == "t":
++                out.append(c.text or "")
++            elif t in ("tab", "br", "cr", "ptab"):
++                out.append(" ")
++            elif t == "noBreakHyphen":
++                out.append("-")
++            elif t in ("Fallback", "pPr", "rPr", "instrText", "delText"):
++                continue
++            else:
++                out.append(inline(c))
++        return "".join(out)
++
++    def blocks(parent, out):
++        for c in parent:
++            t = local(c)
++            if t == "p":
++                line = re.sub(r"\s+", " ", inline(c)).strip()
++                if line:
++                    out.append(line)
++            elif t == "tbl":
++                for tr in c:
++                    if local(tr) != "tr":
++                        continue
++                    cols = []
++                    for tc in tr:
++                        if local(tc) != "tc":
++                            continue
++                        sub = []
++                        blocks(tc, sub)
++                        cell = re.sub(r"\s+", " ", " ".join(sub)).strip()
++                        if cell:
++                            cols.append(cell)
++                    if cols:
++                        out.append(" | ".join(cols))
++            elif t in ("sdt", "sdtContent", "customXml", "ins", "smartTag", "AlternateContent", "Choice", "txbxContent"):
++                blocks(c, out)
++
++    body = root.find(W + "body")
++    out = []
++    blocks(body if body is not None else root, out)
++    return "\n".join(out)
+ 
+ 
+ def extract_text_doc_via_word(path):
+@@ -131,7 +179,9 @@
+     doc = None
+     try:
+         doc = word.Documents.Open(os.path.abspath(path), ReadOnly=True, AddToRecentFiles=False)
+-        return doc.Content.Text or ""
++        raw = doc.Content.Text or ""
++        # \x07 — кінець клітинки/рядка таблиці, \r — кінець абзацу, \t — таб
++        return raw.replace("\x07\x07", "\n").replace("\x07", " | ").replace("\r", "\n").replace("\t", " ").replace("\x0b", " ").replace("\x0c", " ")
+     finally:
+         if doc is not None:
+             doc.Close(False)
+@@ -275,11 +325,12 @@
+         clean, re.I,
+     )) or bool(re.search(r"льодов(?:ий|а)\s+(?:бюлетень|обстановка)|Льодова\s+Л[-\s–—]*\d+", filename or "", re.I))
+     if is_ice and not is_mprs:
+-        # Номер форми: «№ Л – 12», «№ Л-2», у т.ч. злито з датою «№ Л – 1216.12.2026»
+-        doc_m = re.search(
+-            r"№\s*Л\s*[–—\-]?\s*(\d{1,3})(?=(?:\d{2}[./]\d{2}[./]\d{4})|\s|$)",
+-            clean, re.I,
+-        ) or re.search(r"Льодова\s+Л[-\s–—]*(\d{1,3})", filename or "", re.I)
++        # Номер форми: «№ Л – 12», «№ Л-2», «№ Л – –1»; терпимо до злиття з датою («№ Л – 1216.12.2026» -> 12)
++        doc_m = (
++            re.search(r"№\s*Л[\-–—−‑\s]*(\d{1,3})(?=\d{2}[./]\d{2}[./]\d{4}|\D|$)", clean, re.I)
++            or re.search(r"Льодов\w*[\s_]+Л[-\s_–—]*(\d{1,3})(?!\d)", clean, re.I)
++            or re.search(r"(?:^|[^А-Яа-яІіЇїЄєҐґA-Za-z])Л[-\s_–—]*(\d{1,3})(?!\d)", filename or "", re.I)
++        )
+         if doc_m:
+             doc_num = f"№ Л – {int(doc_m.group(1))}"
+         else:
+@@ -288,28 +339,41 @@
+             "січня": "01", "лютого": "02", "березня": "03", "квітня": "04", "травня": "05", "червня": "06",
+             "липня": "07", "серпня": "08", "вересня": "09", "жовтня": "10", "листопада": "11", "грудня": "12",
+         }
+-        dt_m = re.search(r"станом\s+на\s+(\d{1,2}[:.]\d{2})\s+(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})", clean, re.I)
++
++        def _fix_time(t):
++            t = t.replace(".", ":")
++            return "0" + t if len(t) == 4 else t
++
++        # 1) «станом на 06.00 16 грудня 2026 року» (також «06:00 год.»)
++        dt_m = re.search(
++            r"станом\s+на\s+(\d{1,2}[:.]\d{2})\s*(?:год\.?)?\s+(\d{1,2})\s+([а-яіїєґ'’ʼ]+)\s+(\d{4})", clean, re.I
++        )
++        # 2) «станом на 06.00 16.12.2026»
++        dt_n = None if dt_m else re.search(
++            r"станом\s+на\s+(\d{1,2}[:.]\d{2})\s*(?:год\.?)?\s+(\d{1,2})[./](\d{2})[./](\d{4})", clean, re.I
++        )
+         if dt_m:
+-            report_time = dt_m.group(1).replace(".", ":")
+-            if len(report_time) == 4:
+-                report_time = "0" + report_time
+-            mo = months.get(dt_m.group(3).lower(), "12")
++            report_time = _fix_time(dt_m.group(1))
++            mo = months.get(dt_m.group(3).lower().replace("’", "'").replace("ʼ", "'"), "12")
+             report_date = f"{dt_m.group(4)}-{mo}-{int(dt_m.group(2)):02d}"
+             dmy = f"{int(dt_m.group(2)):02d}.{mo}.{dt_m.group(4)}"
++        elif dt_n:
++            report_time = _fix_time(dt_n.group(1))
++            report_date = f"{dt_n.group(4)}-{dt_n.group(3)}-{int(dt_n.group(2)):02d}"
++            dmy = f"{int(dt_n.group(2)):02d}.{dt_n.group(3)}.{dt_n.group(4)}"
+         else:
+-            dmy_m = re.search(r"(\d{2})[./](\d{2})[./](\d{4})", clean)
+-            if dmy_m:
+-                report_date = f"{dmy_m.group(3)}-{dmy_m.group(2)}-{dmy_m.group(1)}"
+-                dmy = f"{dmy_m.group(1)}.{dmy_m.group(2)}.{dmy_m.group(3)}"
+-            tm_m = re.search(r"\b(\d{1,2}[:.]\d{2})\b", clean)
+-            if tm_m:
+-                report_time = tm_m.group(1).replace(".", ":")
+-                if len(report_time) == 4:
+-                    report_time = "0" + report_time
++            # Запасні варіанти — лише з шапки «№ Л – N дд.мм.рррр» або з імені файлу, НІКОЛИ не з будь-якого
++            # збігу в тексті (інакше дата з приміток, напр. «від 20.05.2026», дає хибні «20:05 2026-05-20»).
++            hdr_m = re.search(r"№\s*Л[\-–—−‑\s]*\d{1,3}\s*(\d{2})[./](\d{2})[./](\d{4})", clean, re.I)
++            fn_m = re.search(r"(\d{2})[.\-_](\d{2})[.\-_](\d{4})", filename or "")
++            src_m = hdr_m or fn_m
++            if src_m:
++                report_date = f"{src_m.group(3)}-{src_m.group(2)}-{src_m.group(1)}"
++                dmy = f"{src_m.group(1)}.{src_m.group(2)}.{src_m.group(3)}"
+         disp_m = re.search(
+-            r"ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)",
++            r"ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ'’ʼ\-]+)",
+             clean, re.I,
+-        ) or re.search(r"Диспетчер[\s\S]{0,120}?([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)", clean, re.I)
++        ) or re.search(r"Диспетчер[\s\S]{0,160}?([А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ'’ʼ\-]+)", clean, re.I)
+         dispatcher = disp_m.group(1).strip() if disp_m else "ДП «АМПУ»"
+ 
+         # (ключі пошуку, канонічна назва, kind, сектор)
+@@ -424,7 +488,7 @@
+                 "waterLevel": (re.sub(r"\s+", "", wl.group(1)) + " см") if wl else None,
+                 "iceCondition": ice_txt,
+                 "hasIce": has_ice,
+-                "wind": wind.group(1).strip() if wind else None,
++                "wind": wind.group(1).strip().rstrip(".,;") if wind else None,
+                 "airTemp": t_air.group(1).strip().replace(",", ".") if t_air else None,
+                 "waterTemp": t_w.group(1).strip().replace(",", ".") if t_w else None,
+                 "visibility": vis.group(1).strip() if vis else None,
+--- repo_orig/CHANGELOG.md	2026-12-16 12:08:27.715310528 +0200
++++ repo/CHANGELOG.md	2026-12-16 12:11:17.064207185 +0200
+@@ -1,5 +1,19 @@
+ # Changelog
+ 
++## 2026-12-16 (2) — Виправлення парсингу «Льодова Л-N» (дата/номер/диспетчер)
++
++Симптом: у вкладці «Льодова обстановка» — «№ Л – –1 · станом на 20:05 2026-05-20 · Диспетчер: ДП «АМПУ» · Усього бюлетенів Л: 1», нові файли (15.12, 16.12 …) не з’являються.
++
++Причини та виправлення:
++- **Таби в шапці.** У docx номер і дата розділені лише `<w:tab/>`; екстрактори їх не бачили → «№ Л – 1216.12.2026». Тепер таб/розрив рядка → пробіл (`docxXmlToText` у index.html та `extract_text_docx` у ops_outlook_sync.py), текст береться у порядку документа (шапка — перед таблицею), клітинки таблиці — через « | ».
++- **Небезпечний запасний пошук.** Якщо «станом на …» не знайдено, дата/час брались з ПЕРШОГО збігу в усьому тексті — це «від 20.05.2026 №143…» у примітці по «Ольвії» (звідси «20:05 2026-05-20»). Тепер запасні джерела — лише шапка «№ Л – N дд.мм.рррр» і дата в імені файлу; час за замовчуванням 06:00.
++- **Номер форми:** терпимо до «№ Л – –1», «Л-2», «Льодова_Л-1_…» (підкреслення в імені файлу).
++- **Дата:** підтримано «станом на 06.00 16 грудня 2026 року» та «станом на 06.00 16.12.2026», «06:00 год.».
++- **Диспетчер:** підтримано ініціали з пробілом («В. О. Істомін»).
++- **Вітер:** значення типу «S = 4 м/с.» більше не губиться (крапка перед «Т пов.»).
++- **Повторне завантаження:** льодовий бюлетень, раніше збережений з хибною датою (старий парсер), більше не блокує повторне завантаження того ж файлу як «дублікат» — запис оновлюється.
++- Word COM (.doc): службові символи клітинок/абзаців (`\x07`, `\r`, `\t`) перетворюються на розділювачі.
++
+ ## 2026-12-16 — Льодові бюлетені Л-N (не лише Л-1)
+ 
+ - Парсер льодових оперативних звітів АМПУ приймає **будь-який порядковий номер форми** (Л-1, Л-2, Л-3 … Л-12 тощо).
