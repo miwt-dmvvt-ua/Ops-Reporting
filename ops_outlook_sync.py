@@ -24,6 +24,11 @@ SCHEMA = "ops_reporting"
 TARGET_STORES = []
 # Чи сканувати додаткові папки (включно з підключеними .pst-файлами)
 SCAN_PST_AND_SUBFOLDERS = True
+# Пріоритетні папки для льодових/оперативних звітів АМПУ (напр. від o.somin@mtu.gov.ua у скриньці o.akimov@mtu.gov.ua)
+PRIORITY_FOLDER_NAMES = {
+    "звіти_ампу", "звіти ампу", "звіти-ампу",
+    "ампу", "льодова", "льодові", "ice",
+}
 AUTO_REPORT_STATUS = "approved"  # або "submitted"
 
 DEFAULT_LOCK_PORT = 47821
@@ -234,78 +239,171 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             "children": {"mprs_indicators": inds, "port_statuses": [], "canal_statuses": [], "security_incidents": []},
         }
 
-    # Льодовий бюлетень АМПУ (Л-1) — детальний розбір
+    # Льодовий бюлетень АМПУ (форма Л-N: Л-1, Л-2, Л-3 …) — детальний розбір
     is_ice = bool(re.search(
-        r"ОПЕРАТИВНА\s+ІНФОРМАЦІЯ[\s\S]{0,280}зимовий\s+період|№\s*Л\s*[–—-]?\s*\d+|"
+        r"ОПЕРАТИВНА\s+ІНФОРМАЦІЯ[\s\S]{0,320}зимовий\s+період|"
+        r"№\s*Л\s*[–—-]?\s*\d{1,3}|"
         r"(?:рівень\s+води).{0,80}(?:льоду\s+немає|дрейфуючий\s+лід|припай|шуга|Т\s*пов)",
         clean, re.I,
-    ))
+    )) or bool(re.search(r"льодов(?:ий|а)\s+(?:бюлетень|обстановка)|Льодова\s+Л[-\s–—]*\d+", filename or "", re.I))
     if is_ice and not is_mprs:
-        doc_m = re.search(r"№\s*(Л\s*[–—-]?\s*\d+)", clean, re.I)
-        doc_num = ("№ " + re.sub(r"\s+", "", doc_m.group(1)).replace("Л", "Л – ") if doc_m else "Льодовий бюлетень")
+        # Номер форми: «№ Л – 12», «№ Л-2», у т.ч. злито з датою «№ Л – 1216.12.2026»
+        doc_m = re.search(
+            r"№\s*Л\s*[–—\-]?\s*(\d{1,3})(?=(?:\d{2}[./]\d{2}[./]\d{4})|\s|$)",
+            clean, re.I,
+        ) or re.search(r"Льодова\s+Л[-\s–—]*(\d{1,3})", filename or "", re.I)
+        if doc_m:
+            doc_num = f"№ Л – {int(doc_m.group(1))}"
+        else:
+            doc_num = "№ Л"
         months = {
             "січня": "01", "лютого": "02", "березня": "03", "квітня": "04", "травня": "05", "червня": "06",
             "липня": "07", "серпня": "08", "вересня": "09", "жовтня": "10", "листопада": "11", "грудня": "12",
         }
         dt_m = re.search(r"станом\s+на\s+(\d{1,2}[:.]\d{2})\s+(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})", clean, re.I)
         if dt_m:
-            report_time = dt_m.group(1).replace(".", ":").zfill(5)
+            report_time = dt_m.group(1).replace(".", ":")
+            if len(report_time) == 4:
+                report_time = "0" + report_time
             mo = months.get(dt_m.group(3).lower(), "12")
             report_date = f"{dt_m.group(4)}-{mo}-{int(dt_m.group(2)):02d}"
-            dmy = "-".join(reversed(report_date.split("-"))).replace("-", ".")
+            dmy = f"{int(dt_m.group(2)):02d}.{mo}.{dt_m.group(4)}"
+        else:
+            dmy_m = re.search(r"(\d{2})[./](\d{2})[./](\d{4})", clean)
+            if dmy_m:
+                report_date = f"{dmy_m.group(3)}-{dmy_m.group(2)}-{dmy_m.group(1)}"
+                dmy = f"{dmy_m.group(1)}.{dmy_m.group(2)}.{dmy_m.group(3)}"
+            tm_m = re.search(r"\b(\d{1,2}[:.]\d{2})\b", clean)
+            if tm_m:
+                report_time = tm_m.group(1).replace(".", ":")
+                if len(report_time) == 4:
+                    report_time = "0" + report_time
         disp_m = re.search(
-            r"Диспетчер[\s\S]{0,200}?ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s+([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)",
+            r"ДП\s*«Адміністрація\s+морських\s+портів\s+України»\s*([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)",
             clean, re.I,
-        ) or re.search(r"Диспетчер[\s\S]{0,80}?([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)", clean, re.I)
+        ) or re.search(r"Диспетчер[\s\S]{0,120}?([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)", clean, re.I)
         dispatcher = disp_m.group(1).strip() if disp_m else "ДП «АМПУ»"
 
+        # (ключі пошуку, канонічна назва, kind, сектор)
         object_defs = [
-            ("п. Рені", "Морський порт Рені", "port"),
-            ("п. Ізмаїл", "Морський порт Ізмаїл", "port"),
-            ("п. Усть-Дунайськ", "Морський порт Усть-Дунайськ", "port"),
-            ("п. Усть - Дунайськ", "Морський порт Усть-Дунайськ", "port"),
-            ("Канал гирло «Бистре»", "МПК гирло «Бистре»", "canal"),
-            ("МПК гирло «Бистре»", "МПК гирло «Бистре»", "canal"),
-            ("Бузько-Дніпровсько-Лиманський канал", "Бузько-Дніпровсько-Лиманський канал", "canal"),
-            ("Херсонський морський канал", "Херсонський морський канал", "canal"),
-            ("п. Миколаїв", "Морський порт Миколаїв", "port"),
-            ("СМП Ольвія", "СМП «Ольвія»", "port"),
-            ("п. Херсон", "Морський порт Херсон", "port"),
-            ("п. Білгород-Дністровський", "Морський порт Білгород-Дністровський", "port"),
-            ("п. Чорноморськ", "Морський порт Чорноморськ", "port"),
-            ("п. Одеса", "Морський порт Одеса", "port"),
-            ("п. Південний", "Морський порт Південний", "port"),
-            ("п. Скадовськ", "Морський порт Скадовськ", "port"),
+            (["п. Рені", "порт Рені"], "Морський порт Рені", "port", "I. Українська ділянка р. Дунай"),
+            (["п. Ізмаїл", "порт Ізмаїл"], "Морський порт Ізмаїл", "port", "I. Українська ділянка р. Дунай"),
+            (["п. Усть - Дунайськ", "п. Усть-Дунайськ", "порт Усть-Дунайськ"], "Морський порт Усть-Дунайськ", "port", "I. Українська ділянка р. Дунай"),
+            (["Канал гирло «Бистре»", "МПК гирло «Бистре»", "гирло «Бистре»"], "МПК гирло «Бистре»", "canal", "I. Українська ділянка р. Дунай"),
+            (["Бузько-Дніпровсько-Лиманський канал", "БДЛК"], "Бузько-Дніпровсько-Лиманський канал", "canal", "II. БДЛК та ХМК"),
+            (["Херсонський морський канал", "ХМК"], "Херсонський морський канал", "canal", "II. БДЛК та ХМК"),
+            (["п. Миколаїв", "порт Миколаїв"], "Морський порт Миколаїв", "port", "II. БДЛК та ХМК"),
+            (["СМП Ольвія", "СМП «Ольвія»", "Октябрськ"], "СМП «Ольвія»", "port", "II. БДЛК та ХМК"),
+            (["п. Херсон", "порт Херсон"], "Морський порт Херсон", "port", "II. БДЛК та ХМК"),
+            (["п. Білгород - Дністровський", "п. Білгород-Дністровський"], "Морський порт Білгород-Дністровський", "port", "IV. ПЗЧМ"),
+            (["п. Чорноморськ", "порт Чорноморськ"], "Морський порт Чорноморськ", "port", "IV. ПЗЧМ"),
+            (["п. Одеса", "порт Одеса"], "Морський порт Одеса", "port", "IV. ПЗЧМ"),
+            (["п. Південний", "порт Південний"], "Морський порт Південний", "port", "IV. ПЗЧМ"),
+            (["п. Скадовськ", "порт Скадовськ"], "Морський порт Скадовськ", "port", "IV. ПЗЧМ"),
+            (["п. Маріуполь", "порт Маріуполь"], "Морський порт Маріуполь", "port", "III. Азовське море"),
+            (["п. Бердянськ", "порт Бердянськ"], "Морський порт Бердянськ", "port", "III. Азовське море"),
         ]
         records = []
-        for key, name, kind in object_defs:
-            if not re.search(re.escape(key).replace(r"\ ", r"\s*"), clean, re.I):
+        for keys, name, kind, sector in object_defs:
+            key_rx = "|".join(re.escape(k).replace(r"\ ", r"\s*") for k in keys)
+            if not re.search(key_rx, clean, re.I):
                 continue
-            # take a window after the key
-            m = re.search(re.escape(key).replace(r"\ ", r"\s*") + r"(.{0,420})", clean, re.I)
-            seg = (key + (m.group(1) if m else "")) if m else key
-            wl = re.search(r"Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:\s*\([+-]?\s*\d+\))?)", seg, re.I)
-            ice = re.search(r"(дрейфуючий\s+лід[^.;]{0,100}|припай[^.;]{0,60}|шуга[^.;]{0,60}|льоду\s+немає[^.;]{0,40}|лід\s+\d+[^.;]{0,60})", seg, re.I)
+            m = re.search(f"(?:{key_rx})" + r"(.{0,700})", clean, re.I)
+            seg = (m.group(0) if m else keys[0])
+            # Обрізати сегмент до наступного порту/каналу, щоб не змішувати дані
+            next_port = re.search(
+                r"(?=\s*(?:п\.\s*(?:Рені|Ізмаїл|Усть|Миколаїв|Херсон|Білгород|Чорноморськ|Одеса|Південний|Скадовськ|Маріуполь|Бердянськ)|"
+                r"СМП\s+Ольвія|Канал\s+гирло|Бузько-Дніпровсько|Херсонський\s+морський\s+канал|БДЛК\s*:|ХМК\s*:|"
+                r"ІІІ\.|IV\.|Диспетчер))",
+                seg[20:] if len(seg) > 20 else "",
+                re.I,
+            )
+            if next_port:
+                seg = seg[: 20 + next_port.start()]
+
+            wl = re.search(r"Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?(?:\s*\([+-]?\s*\d+\))?)", seg, re.I)
+            ice = re.search(
+                r"(дрейфуючий\s+лід[^.;]{0,120}|припай[^.;]{0,80}|шуга[^.;]{0,80}|льоду\s+немає[^.;]{0,50}|лід\s+\d+[^.;]{0,80})",
+                seg, re.I,
+            )
             ice_txt = ice.group(0).strip() if ice else ("Дані про лід не зазначено" if wl else "—")
-            has_ice = bool(ice and re.search(r"дрейфуючий|припай|шуга|лід\s+\d", ice_txt, re.I) and not re.search(r"льоду\s+немає", ice_txt, re.I))
-            wind = re.search(r"Вітер\s+([^Т]{3,60}?)(?=\s*Т\s*пов|\s*Т\s*води|\s*Видимість|$)", seg, re.I)
-            t_air = re.search(r"Т\s*пов\.\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?)", seg, re.I)
+            has_ice = bool(
+                ice
+                and re.search(r"дрейфуючий|припай|шуга|лід\s+\d", ice_txt, re.I)
+                and not re.search(r"льоду\s+немає", ice_txt, re.I)
+            )
+            wind = re.search(r"Вітер\s+([^Т\n]{2,50}?)(?=\s*Т\s*пов|\s*Т\s*води|\s*Видимість|$)", seg, re.I)
+            t_air = re.search(r"Т\s*пов\.?\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?)", seg, re.I)
             t_w = re.search(r"Т\s*води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?)", seg, re.I)
+            vis = re.search(r"Видимість\s*=?\s*([^\n.;]{1,30})", seg, re.I)
+            vessels = []
+            for vm in re.finditer(
+                r"(?:Катер(?:и)?(?:\s+з\s+льодовим\s+класом)?|Буксир(?:и)?|Криголам)\s*[«\"]([^»\"]+)[»\"]",
+                seg, re.I,
+            ):
+                vessels.append(vm.group(0).strip())
+            # Також прості імена на кшталт «Нібулон-1, Нібулон-6»
+            if not vessels:
+                for vm in re.finditer(r"\b(Нібулон[-\s]?\d+)\b", seg, re.I):
+                    vessels.append(vm.group(1))
+            note = None
+            if re.search(r"фінансов(?:ого|ий)\s+план|витрати\s+на\s+закупівлю|льодового\s+класу", seg, re.I):
+                note = re.sub(r"\s+", " ", seg)[:280]
+
             open_ = bool(re.search(r"відкрито\s+для\s+руху|Порт\s+працює", seg, re.I))
-            closed = bool(re.search(r"закрито\s+для\s+руху|Порт\s+не\s+працює", seg, re.I))
-            status = "Відкрито для руху суден" if open_ else ("Закрито" if closed else ("Порт працює" if kind == "port" and open_ else "Не зазначено"))
+            closed = bool(re.search(
+                r"закрито(?:\s+для\s+руху)?|Порт\s+не\s+працює|"
+                r"БДЛК\s*:\s*закрито|ХМК\s*:\s*:?\s*закрито|"
+                r":\s*закрито\b",
+                seg, re.I,
+            ))
+            # Додатковий пошук статусу поруч із канонічною/короткою назвою в усьому тексті
+            short = name.replace("Морський порт ", "п. ").replace("СМП «Ольвія»", "СМП Ольвія").replace("МПК гирло «Бистре»", "Бистре")
+            near = re.search(re.escape(short) + r"[\s\S]{0,120}?(Порт\s+(?:не\s+)?працює|відкрито\s+для\s+руху|закрито)", clean, re.I)
+            if near:
+                phrase = near.group(1).lower()
+                if "не працює" in phrase or phrase.startswith("закрито"):
+                    closed, open_ = True, False
+                elif "працює" in phrase or "відкрито" in phrase:
+                    open_, closed = True, False
+            if kind == "canal":
+                # Статус каналу: локальний сегмент + точковий пошук у повному тексті
+                canal_local = re.search(
+                    r"(?:гирло\s*«?Бистре»?|БДЛК|ХМК|Бузько-Дніпровсько-Лиманський\s+канал|Херсонський\s+морський\s+канал)"
+                    r"[\s\S]{0,100}?(відкрито\s+для\s+руху|закрито)",
+                    seg, re.I,
+                )
+                if canal_local:
+                    if "відкрито" in canal_local.group(1).lower():
+                        open_, closed = True, False
+                    else:
+                        closed, open_ = True, False
+                elif name in ("Бузько-Дніпровсько-Лиманський канал", "Херсонський морський канал"):
+                    # У примітках часто «БДЛК: закрито» / «ХМК: закрито»
+                    tag = "БДЛК" if "Бузько" in name else "ХМК"
+                    if re.search(tag + r"\s*:\s*:?\s*закрито", clean, re.I):
+                        closed, open_ = True, False
+                status = "Відкрито для руху суден" if open_ and not closed else ("Закрито" if closed else "Не зазначено")
+                is_working = bool(open_ and not closed)
+            else:
+                status = "Порт працює" if open_ and not closed else ("Порт не працює" if closed else "Не зазначено")
+                is_working = open_ and not closed
+
             records.append({
                 "objectName": name,
                 "kind": kind,
-                "waterLevel": (wl.group(1).replace(" ", "") + " см") if wl else None,
+                "sector": sector,
+                "waterLevel": (re.sub(r"\s+", "", wl.group(1)) + " см") if wl else None,
                 "iceCondition": ice_txt,
                 "hasIce": has_ice,
                 "wind": wind.group(1).strip() if wind else None,
-                "airTemp": t_air.group(1).strip() if t_air else None,
-                "waterTemp": t_w.group(1).strip() if t_w else None,
-                "isOpenOrWorking": open_ and not closed,
+                "airTemp": t_air.group(1).strip().replace(",", ".") if t_air else None,
+                "waterTemp": t_w.group(1).strip().replace(",", ".") if t_w else None,
+                "visibility": vis.group(1).strip() if vis else None,
+                "isOpenOrWorking": is_working,
                 "workStatus": status,
-                "vessels": [],
+                "vessels": vessels,
+                "note": note,
             })
         # dedupe by name
         seen = set()
@@ -318,6 +416,11 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
         records = uniq
         ports = [r for r in records if r["kind"] == "port"]
         canals = [r for r in records if r["kind"] == "canal"]
+        all_vessels = []
+        for r in records:
+            for v in r.get("vessels") or []:
+                if v not in all_vessels:
+                    all_vessels.append(v)
         mapped_ports = [{
             "port_name": p["objectName"],
             "power_status": "normal",
@@ -327,8 +430,11 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
                 f"Вітер {p['wind']}" if p.get("wind") else None,
                 f"Т пов: {p['airTemp']}" if p.get("airTemp") else None,
                 f"Т води: {p['waterTemp']}" if p.get("waterTemp") else None,
+                f"Вид: {p['visibility']}" if p.get("visibility") else None,
             ])) or "Льодовий моніторинг",
-            "incidents_summary": "Льодовий моніторинг",
+            "incidents_summary": p.get("note") or (
+                ("Заходи/плавзасоби: " + "; ".join(p["vessels"])) if p.get("vessels") else "Льодовий моніторинг"
+            ),
             "has_incident": False,
             "operational_mode": p.get("workStatus") or "Не зазначено",
         } for p in ports]
@@ -339,11 +445,14 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             "reason": c.get("iceCondition") or c.get("workStatus") or "",
         } for c in canals]
         ice_ports = sum(1 for p in ports if p.get("hasIce"))
+        ice_canals = sum(1 for c in canals if c.get("hasIce"))
         working = sum(1 for p in ports if p.get("isOpenOrWorking"))
+        open_canals = sum(1 for c in canals if c.get("isOpenOrWorking"))
         notes = (
             f"{doc_num} станом на {report_time} {dmy}. "
-            f"Працює портів: {working}/{len(ports)}. З льодом: {ice_ports}. "
-            f"Диспетчер: {dispatcher}."
+            f"Працює портів: {working}/{len(ports)}. Каналів відкрито: {open_canals}/{len(canals)}. "
+            f"Лід: портів {ice_ports}, каналів {ice_canals}. "
+            f"Плавзасобів: {len(all_vessels)}. Диспетчер: {dispatcher}."
         )
         return {
             "report_type": "ampu_bulletin",
@@ -364,10 +473,13 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
                     "dispatcherName": dispatcher,
                     "records": records,
                     "icePortsCount": ice_ports,
+                    "iceCanalsCount": ice_canals,
                     "workingPortsCount": working,
                     "totalPortsCount": len(ports),
-                    "vesselsSummary": [],
-                    "hasFinPlanNote": False,
+                    "openCanalsCount": open_canals,
+                    "totalCanalsCount": len(canals),
+                    "vesselsSummary": all_vessels,
+                    "hasFinPlanNote": any(bool(r.get("note")) for r in records),
                 },
             },
             "children": {
@@ -532,6 +644,15 @@ def collect_target_folders(store):
     except Exception as ex:
         log(f"Не вдалося прочитати кореневу папку сховища '{store.DisplayName}': {ex}", "WARN")
 
+    # Пріоритет: папки на кшталт «Звіти_АМПУ» (листи від Сьоміна) — на початок списку
+    def is_priority(path_name):
+        low = (path_name or "").lower().replace("_", " ").replace("-", " ")
+        return any(p in low for p in PRIORITY_FOLDER_NAMES)
+
+    folders.sort(key=lambda x: (0 if is_priority(x[0]) else 1, x[0].lower()))
+    priority = [p for p, _ in folders if is_priority(p)]
+    if priority:
+        log(f"Пріоритетні папки (Звіти_АМПУ тощо): {priority}")
     return folders
 
 
