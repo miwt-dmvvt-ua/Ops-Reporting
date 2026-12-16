@@ -2417,8 +2417,19 @@ React.useEffect(function(){syncFromSupabase();},[]);
           var delta=prev!=null?(last.value-prev.value):null;
           var minV=Math.min.apply(null,series.map(function(x){return x.value;}));
           var maxV=Math.max.apply(null,series.map(function(x){return x.value;}));
-          return {name:name,last:last,delta:delta,min:minV,max:maxV,n:series.length,series:series};
+          // Тренд: порівняння середніх першої та другої половини ряду
+          var mid=Math.floor(series.length/2);
+          var avg=function(arr){return arr.length?arr.reduce(function(a,b){return a+b.value;},0)/arr.length:0;};
+          var a1=avg(series.slice(0,Math.max(1,mid))), a2=avg(series.slice(mid));
+          var slope=series.length>=2?(a2-a1):0;
+          var trend=series.length<2?"недостатньо даних":(slope>2?"зростання":(slope<-2?"спад":"стабільно"));
+          // sparkline values (last up to 12)
+          var spark=series.slice(-12).map(function(x){return x.value;});
+          return {name:name,last:last,delta:delta,min:minV,max:maxV,n:series.length,series:series,trend:trend,slope:slope,spark:spark};
         });
+        var wlRising=wlRows.filter(function(r){return r.trend==="зростання";}).length;
+        var wlFalling=wlRows.filter(function(r){return r.trend==="спад";}).length;
+        var wlStable=wlRows.filter(function(r){return r.trend==="стабільно";}).length;
         var kpi = function(lbl,val,sub,acc){
           return h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
             h("div",{className:"text-[10px] uppercase font-bold text-slate-500"},lbl),
@@ -2501,41 +2512,55 @@ React.useEffect(function(){syncFromSupabase();},[]);
           h("div",{className:"card p-5 space-y-3 border-t-4 border-cyan-600"},
             h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
               h("div",null,
-                h("h3",{className:"text-base font-extrabold text-[#0f2744]"},"🌊 Моніторинг рівнів води в портах"),
-                h("p",{className:"text-xs text-slate-500"},"Динаміка рівня води з усіх розпізнаних бюлетенів Л (Л-1, Л-2, Л-3, …). Δ — зміна відносно попереднього бюлетеня.")
+                h("h3",{className:"text-base font-extrabold text-[#0f2744]"},"🌊 Моніторинг і тренди рівнів води в портах"),
+                h("p",{className:"text-xs text-slate-500"},"Динаміка з усіх бюлетенів Л (Л-1…Л-N). Δ — зміна vs попередній бюлетень; тренд — порівняння половин ряду.")
               ),
-              h("span",{className:"px-2 py-0.5 rounded bg-cyan-50 border border-cyan-100 text-[11px] font-bold text-cyan-900"},"портів з даними: "+wlRows.length)
+              h("div",{className:"flex flex-wrap gap-1.5 text-[11px] font-mono"},
+                h("span",{className:"px-2 py-0.5 rounded bg-cyan-50 border border-cyan-100 font-bold text-cyan-900"},"портів: "+wlRows.length),
+                h("span",{className:"px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-bold"},"↑ "+wlRising),
+                h("span",{className:"px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold"},"→ "+wlStable),
+                h("span",{className:"px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold"},"↓ "+wlFalling)
+              )
             ),
             wlRows.length===0
-              ? h("p",{className:"text-sm text-slate-500"},"Немає вимірів рівня води. Завантажте бюлетені Л — рівні з’являться автоматично.")
-              : h("div",{className:"overflow-x-auto max-h-80 border rounded-xl"},
-                  h("table",{className:"w-full text-left text-[11px]"},
-                    h("thead",{className:"bg-slate-100 sticky top-0"},
-                      h("tr",null,
-                        h("th",{className:"p-2"},"Порт"),
-                        h("th",{className:"p-2"},"Останній рівень"),
-                        h("th",{className:"p-2"},"Δ"),
-                        h("th",{className:"p-2"},"Мін / Макс"),
-                        h("th",{className:"p-2"},"Бюлетенів"),
-                        h("th",{className:"p-2"},"Останній документ")
+              ? h("p",{className:"text-sm text-slate-500"},"Немає вимірів рівня води. Завантажте бюлетені Л (PDF/DOCX) або налаштуйте щоденний автоімпорт — рівні з’являться автоматично.")
+              : h("div",{className:"space-y-3"},
+                  h("div",{className:"overflow-x-auto max-h-96 border rounded-xl"},
+                    h("table",{className:"w-full text-left text-[11px]"},
+                      h("thead",{className:"bg-slate-100 sticky top-0"},
+                        h("tr",null,
+                          h("th",{className:"p-2"},"Порт"),
+                          h("th",{className:"p-2"},"Останній"),
+                          h("th",{className:"p-2"},"Δ"),
+                          h("th",{className:"p-2"},"Тренд"),
+                          h("th",{className:"p-2"},"Мін / Макс"),
+                          h("th",{className:"p-2"},"Ряд (останні)"),
+                          h("th",{className:"p-2"},"Бюлетенів"),
+                          h("th",{className:"p-2"},"Документ")
+                        )
+                      ),
+                      h("tbody",{className:"divide-y"},
+                        wlRows.map(function(row){
+                          var dlt=row.delta;
+                          var dCls=dlt==null?"text-slate-400":(dlt>0?"text-sky-700 font-bold":(dlt<0?"text-amber-700 font-bold":"text-slate-600"));
+                          var dTxt=dlt==null?"—":((dlt>0?"+":"")+dlt.toFixed(0)+" см");
+                          var tCls=row.trend==="зростання"?"bg-sky-100 text-sky-800":(row.trend==="спад"?"bg-amber-100 text-amber-800":"bg-slate-100 text-slate-700");
+                          var sparkTxt=(row.spark||[]).map(function(v){return Math.round(v);}).join("→");
+                          return h("tr",{key:row.name,className:"hover:bg-slate-50"},
+                            h("td",{className:"p-2 font-semibold text-[#0f2744]"},row.name.replace("Морський порт ","")),
+                            h("td",{className:"p-2 font-mono font-bold"},row.last.raw||(row.last.value+" см")),
+                            h("td",{className:"p-2 font-mono "+dCls},dTxt),
+                            h("td",{className:"p-2"},h("span",{className:"px-1.5 py-0.5 rounded font-bold text-[10px] "+tCls},row.trend)),
+                            h("td",{className:"p-2 font-mono text-slate-600"},row.min+" … "+row.max),
+                            h("td",{className:"p-2 font-mono text-[10px] text-slate-500 max-w-[12rem] truncate",title:sparkTxt},sparkTxt||"—"),
+                            h("td",{className:"p-2 font-mono"},row.n),
+                            h("td",{className:"p-2 font-mono text-slate-500"},(row.last.doc||"Л")+" · "+row.last.date)
+                          );
+                        })
                       )
-                    ),
-                    h("tbody",{className:"divide-y"},
-                      wlRows.map(function(row){
-                        var dlt=row.delta;
-                        var dCls=dlt==null?"text-slate-400":(dlt>0?"text-sky-700 font-bold":(dlt<0?"text-amber-700 font-bold":"text-slate-600"));
-                        var dTxt=dlt==null?"—":((dlt>0?"+":"")+dlt.toFixed(0)+" см");
-                        return h("tr",{key:row.name,className:"hover:bg-slate-50"},
-                          h("td",{className:"p-2 font-semibold text-[#0f2744]"},row.name.replace("Морський порт ","")),
-                          h("td",{className:"p-2 font-mono font-bold"},row.last.raw||(row.last.value+" см")),
-                          h("td",{className:"p-2 font-mono "+dCls},dTxt),
-                          h("td",{className:"p-2 font-mono text-slate-600"},row.min+" … "+row.max),
-                          h("td",{className:"p-2 font-mono"},row.n),
-                          h("td",{className:"p-2 font-mono text-slate-500"},(row.last.doc||"Л")+" · "+row.last.date)
-                        );
-                      })
                     )
-                  )
+                  ),
+                  h("p",{className:"text-[11px] text-slate-500"},"Тренд «зростання/спад» визначається порівнянням середніх рівнів першої та другої половини ряду бюлетенів Л. Для стабільної оцінки потрібно ≥2 виміри на порт.")
                 )
           ),
           h("div",{className:"card p-5 space-y-4 border-t-4 border-amber-500"},

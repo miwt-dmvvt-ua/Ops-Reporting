@@ -139,22 +139,50 @@ def extract_text_doc_via_word(path):
 
 
 def extract_text_pdf(path):
+    """Витягує текст з PDF (текстовий шар + таблиці; OCR для сканів)."""
     doc = pymupdf.open(path)
-    text = "\n".join(page.get_text("text") for page in doc)
+    parts = []
+    for page in doc:
+        # звичайний текстовий шар
+        t = page.get_text("text") or ""
+        if t.strip():
+            parts.append(t)
+        # блоки/таблиці — краще для льодових бюлетенів у вигляді таблиць
+        try:
+            blocks = page.get_text("blocks") or []
+            block_lines = []
+            for b in sorted(blocks, key=lambda x: (round(x[1], 1), round(x[0], 1))):
+                if len(b) >= 5 and isinstance(b[4], str) and b[4].strip():
+                    block_lines.append(b[4].strip())
+            if block_lines and len("".join(block_lines)) > len(t):
+                parts.append("\n".join(block_lines))
+        except Exception:
+            pass
+    text = "\n".join(parts)
     letters = len(re.findall(r"[А-Яа-яІіЇїЄєҐґA-Za-z]", text))
-    if letters < 80 or not re.search(r"канал|порт|відкрит|закрит|станом|мпрс|ампу|сулін|бистре", text, re.I):
+    ice_or_ops = bool(re.search(
+        r"канал|порт|відкрит|закрит|станом|мпрс|ампу|сулін|бистре|рівень\s+води|льоду|зимовий\s+період|№\s*Л",
+        text, re.I,
+    ))
+    if letters < 80 or not ice_or_ops:
         try:
             import pytesseract
             from PIL import Image
 
             ocr_parts = []
-            for i in range(min(len(doc), 6)):
-                pix = doc[i].get_pixmap(dpi=200)
+            max_pages = min(len(doc), 10)
+            for i in range(max_pages):
+                # вищий DPI для таблиць льодового бюлетеня
+                pix = doc[i].get_pixmap(dpi=220)
                 img = Image.open(io.BytesIO(pix.tobytes("png")))
-                ocr_parts.append(pytesseract.image_to_string(img, lang="ukr"))
+                try:
+                    ocr_parts.append(pytesseract.image_to_string(img, lang="ukr+eng"))
+                except Exception:
+                    ocr_parts.append(pytesseract.image_to_string(img, lang="ukr"))
             ocr_text = "\n".join(ocr_parts)
             if len(re.findall(r"[А-Яа-яІіЇїЄєҐґ]", ocr_text)) > letters:
                 text = ocr_text
+                log(f"PDF OCR застосовано для '{os.path.basename(path)}' ({max_pages} стор.)")
         except Exception as ex:
             log(f"OCR не спрацював для '{os.path.basename(path)}': {ex}", "WARN")
     return text
