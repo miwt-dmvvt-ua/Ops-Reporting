@@ -1082,6 +1082,11 @@ function LeafletMaritimeMap(props){
     var _selCanal=React.useState(null),selCanal=_selCanal[0],setSelCanal=_selCanal[1];
     var _portStatusFilter=React.useState("all"),portStatusFilter=_portStatusFilter[0],setPortStatusFilter=_portStatusFilter[1];
     var _incFilter=React.useState("all"),incFilter=_incFilter[0],setIncFilter=_incFilter[1];
+    var _wlPortFilter=React.useState("all"),wlPortFilter=_wlPortFilter[0],setWlPortFilter=_wlPortFilter[1];
+    var _wlDateFrom=React.useState(""),wlDateFrom=_wlDateFrom[0],setWlDateFrom=_wlDateFrom[1];
+    var _wlDateTo=React.useState(""),wlDateTo=_wlDateTo[0],setWlDateTo=_wlDateTo[1];
+    var _wlTrendFilter=React.useState("all"),wlTrendFilter=_wlTrendFilter[0],setWlTrendFilter=_wlTrendFilter[1];
+    var _wlMaxSeries=React.useState(6),wlMaxSeries=_wlMaxSeries[0],setWlMaxSeries=_wlMaxSeries[1];
     var _repDate=React.useState("2026-11-30"),repDate=_repDate[0],setRepDate=_repDate[1];
     var _repFrom=React.useState("2026-11-01"),repFrom=_repFrom[0],setRepFrom=_repFrom[1];
     var _repTo=React.useState("2026-12-31"),repTo=_repTo[0],setRepTo=_repTo[1];
@@ -2430,15 +2435,34 @@ React.useEffect(function(){syncFromSupabase();},[]);
         var wlRising=wlRows.filter(function(r){return r.trend==="зростання";}).length;
         var wlFalling=wlRows.filter(function(r){return r.trend==="спад";}).length;
         var wlStable=wlRows.filter(function(r){return r.trend==="стабільно";}).length;
-        // Дані для графіків трендів рівнів води (до 6 портів з найбільшою кількістю вимірів)
-        var wlChartPorts = wlRows.slice().sort(function(a,b){return b.n-a.n;}).slice(0,6);
+        // Дані для графіків трендів рівнів води (з фільтрами)
+        var wlRowsFiltered = wlRows.filter(function(r){
+          if(wlPortFilter!=="all" && r.name!==wlPortFilter) return false;
+          if(wlTrendFilter==="rising" && r.trend!=="зростання") return false;
+          if(wlTrendFilter==="falling" && r.trend!=="спад") return false;
+          if(wlTrendFilter==="stable" && r.trend!=="стабільно") return false;
+          return true;
+        });
+        var wlChartPorts = wlRowsFiltered.slice().sort(function(a,b){return b.n-a.n;}).slice(0, Number(wlMaxSeries)||6);
+        // фільтр серій по датах
+        var filterSeries = function(series){
+          return (series||[]).filter(function(pt){
+            var d = pt.date||"";
+            if(wlDateFrom && d && d < wlDateFrom) return false;
+            if(wlDateTo && d && d > wlDateTo) return false;
+            return true;
+          });
+        };
+        var wlChartPortsDated = wlChartPorts.map(function(row){
+          return Object.assign({}, row, {series: filterSeries(row.series)});
+        }).filter(function(row){ return row.series.length>0; });
         var wlDateSet = {};
-        wlChartPorts.forEach(function(row){ row.series.forEach(function(pt){ wlDateSet[pt.date+(pt.time||"")] = {date:pt.date,time:pt.time||""}; }); });
+        wlChartPortsDated.forEach(function(row){ row.series.forEach(function(pt){ wlDateSet[pt.date+(pt.time||"")] = {date:pt.date,time:pt.time||""}; }); });
         var wlChartLabels = Object.keys(wlDateSet).sort();
         var wlChartData = wlChartLabels.map(function(key){
           var meta = wlDateSet[key];
           var point = {label: (meta.date||"").slice(5)+(meta.time?(" "+meta.time.slice(0,5)):""), fullDate: meta.date};
-          wlChartPorts.forEach(function(row, idx){
+          wlChartPortsDated.forEach(function(row, idx){
             var found = null;
             for(var i=row.series.length-1;i>=0;i--){
               if((row.series[i].date+(row.series[i].time||""))===key){ found=row.series[i].value; break; }
@@ -2447,7 +2471,15 @@ React.useEffect(function(){syncFromSupabase();},[]);
           });
           return point;
         });
-        var wlLineColors = ["#0284c7","#059669","#d97706","#7c3aed","#dc2626","#0f2744"];
+        var wlLineColors = ["#0284c7","#059669","#d97706","#7c3aed","#dc2626","#0f2744","#0891b2","#ca8a04"];
+        var wlDeltaBarData = wlRowsFiltered.filter(function(r){return r.delta!=null;}).map(function(r){
+          return {name:r.name.replace("Морський порт ","").replace("СМП «Ольвія»","Ольвія").slice(0,14), value:r.delta, fullName:r.name};
+        });
+        var wlPieData = [
+          {name:"Зростання",value:wlRowsFiltered.filter(function(r){return r.trend==="зростання";}).length,fill:"#0284c7"},
+          {name:"Стабільно",value:wlRowsFiltered.filter(function(r){return r.trend==="стабільно";}).length,fill:"#94a3b8"},
+          {name:"Спад",value:wlRowsFiltered.filter(function(r){return r.trend==="спад";}).length,fill:"#d97706"}
+        ].filter(function(d){return d.value>0;});
         // Якість розпізнавання по всіх / обраному бюлетені Л
         var scoreBulletin = function(ib){
           if(!ib||!ib.records||!ib.records.length) return {score:0,fields:{},n:0,filled:0,issues:["немає записів"]};
@@ -2624,21 +2656,60 @@ React.useEffect(function(){syncFromSupabase();},[]);
                 )
           ),
           // --- Графіки трендів рівнів води ---
-          wlChartData.length>0&&h("div",{className:"card p-5 space-y-3 border-t-4 border-sky-600"},
+          h("div",{className:"card p-5 space-y-3 border-t-4 border-sky-600"},
             h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
               h("div",null,
                 h("h3",{className:"text-base font-extrabold text-[#0f2744]"},"📈 Графіки трендів рівнів води"),
-                h("p",{className:"text-xs text-slate-500"},"До 6 портів з найбільшою кількістю вимірів у бюлетенях Л. Вісь Y — см.")
+                h("p",{className:"text-xs text-slate-500"},"Фільтри обмежують порти, період і кількість серій на графіку. Вісь Y — см.")
               ),
-              h("div",{className:"flex flex-wrap gap-2 text-[10px]"},
-                wlChartPorts.map(function(row,idx){
-                  return h("span",{key:row.name,className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-full border bg-white font-semibold"},
-                    h("span",{style:{width:8,height:8,borderRadius:2,background:wlLineColors[idx%wlLineColors.length],display:"inline-block"}}),
-                    row.name.replace("Морський порт ","").replace("СМП «Ольвія»","Ольвія")
-                  );
-                })
+              h("button",{type:"button",className:"px-2.5 py-1 rounded-lg border text-[11px] font-bold hover:bg-slate-50",onClick:function(){
+                setWlPortFilter("all"); setWlDateFrom(""); setWlDateTo(""); setWlTrendFilter("all"); setWlMaxSeries(6);
+              }},"Скинути фільтри")
+            ),
+            h("div",{className:"grid sm:grid-cols-2 lg:grid-cols-5 gap-2 text-xs p-3 rounded-xl border bg-slate-50/80"},
+              h("label",{className:"space-y-1"},
+                h("span",{className:"text-[10px] uppercase font-bold text-slate-500"},"Порт"),
+                h("select",{className:"w-full px-2 py-1.5 border rounded-lg bg-white font-semibold",value:wlPortFilter,onChange:function(e){setWlPortFilter(e.target.value);}},
+                  h("option",{value:"all"},"Усі порти"),
+                  wlRows.map(function(r){return h("option",{key:r.name,value:r.name},r.name.replace("Морський порт ",""));})
+                )
+              ),
+              h("label",{className:"space-y-1"},
+                h("span",{className:"text-[10px] uppercase font-bold text-slate-500"},"Дата від"),
+                h("input",{type:"date",className:"w-full px-2 py-1.5 border rounded-lg bg-white font-mono",value:wlDateFrom,onChange:function(e){setWlDateFrom(e.target.value);}})
+              ),
+              h("label",{className:"space-y-1"},
+                h("span",{className:"text-[10px] uppercase font-bold text-slate-500"},"Дата до"),
+                h("input",{type:"date",className:"w-full px-2 py-1.5 border rounded-lg bg-white font-mono",value:wlDateTo,onChange:function(e){setWlDateTo(e.target.value);}})
+              ),
+              h("label",{className:"space-y-1"},
+                h("span",{className:"text-[10px] uppercase font-bold text-slate-500"},"Тренд"),
+                h("select",{className:"w-full px-2 py-1.5 border rounded-lg bg-white font-semibold",value:wlTrendFilter,onChange:function(e){setWlTrendFilter(e.target.value);}},
+                  h("option",{value:"all"},"Усі"),
+                  h("option",{value:"rising"},"Зростання"),
+                  h("option",{value:"stable"},"Стабільно"),
+                  h("option",{value:"falling"},"Спад")
+                )
+              ),
+              h("label",{className:"space-y-1"},
+                h("span",{className:"text-[10px] uppercase font-bold text-slate-500"},"Серій на графіку"),
+                h("select",{className:"w-full px-2 py-1.5 border rounded-lg bg-white font-semibold",value:String(wlMaxSeries),onChange:function(e){setWlMaxSeries(Number(e.target.value)||6);}},
+                  h("option",{value:"3"},"3 порти"),
+                  h("option",{value:"6"},"6 портів"),
+                  h("option",{value:"8"},"8 портів"),
+                  h("option",{value:"12"},"12 портів")
+                )
               )
             ),
+            h("div",{className:"flex flex-wrap gap-2 text-[10px]"},
+              wlChartPortsDated.map(function(row,idx){
+                return h("span",{key:row.name,className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-full border bg-white font-semibold"},
+                  h("span",{style:{width:8,height:8,borderRadius:2,background:wlLineColors[idx%wlLineColors.length],display:"inline-block"}}),
+                  row.name.replace("Морський порт ","").replace("СМП «Ольвія»","Ольвія")
+                );
+              })
+            ),
+            wlChartData.length===0&&h("p",{className:"text-sm text-slate-500 py-4 text-center"},"Немає даних за обраними фільтрами. Змініть порт/період або скиньте фільтри."),
             !Rcharts
               ? h("p",{className:"text-sm text-slate-500 py-6 text-center"},"Recharts недоступний (перевірте CDN).")
               : h(Rcharts.ResponsiveContainer,{width:"100%",height:280},
@@ -2648,7 +2719,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
                     h(Rcharts.YAxis,{fontSize:10,tickLine:false,width:42,unit:"",domain:["auto","auto"]}),
                     h(Rcharts.Tooltip,{content:h(ChartTooltip)}),
                     h(Rcharts.Legend,{wrapperStyle:{fontSize:11}}),
-                    wlChartPorts.map(function(row,idx){
+                    wlChartPortsDated.map(function(row,idx){
                       return h(Rcharts.Line,{
                         key:row.name,
                         type:"monotone",
@@ -2663,44 +2734,41 @@ React.useEffect(function(){syncFromSupabase();},[]);
                     })
                   )
                 ),
-            // міні-бари Δ по портах
-            wlRows.length>0&&Rcharts&&h("div",{className:"grid lg:grid-cols-2 gap-4 pt-2"},
+            // міні-бари Δ по портах (з урахуванням фільтрів)
+            wlDeltaBarData.length>0&&Rcharts&&h("div",{className:"grid lg:grid-cols-2 gap-4 pt-2"},
               h("div",{className:"p-3 rounded-xl border bg-slate-50/50"},
-                h("div",{className:"text-xs font-bold text-[#0f2744] mb-2"},"Δ рівня vs попередній бюлетень"),
+                h("div",{className:"text-xs font-bold text-[#0f2744] mb-2"},"Δ рівня vs попередній бюлетень (фільтр)"),
                 h(Rcharts.ResponsiveContainer,{width:"100%",height:200},
-                  h(Rcharts.BarChart,{data:wlRows.filter(function(r){return r.delta!=null;}).map(function(r){return{name:r.name.replace("Морський порт ","").replace("СМП «Ольвія»","Ольвія").slice(0,14),value:r.delta};}),margin:{top:4,right:8,left:0,bottom:4}},
+                  h(Rcharts.BarChart,{data:wlDeltaBarData,margin:{top:4,right:8,left:0,bottom:4}},
                     h(Rcharts.CartesianGrid,{strokeDasharray:"3 3",stroke:"#e2e8f0"}),
                     h(Rcharts.XAxis,{dataKey:"name",fontSize:9,interval:0,angle:-25,textAnchor:"end",height:50}),
                     h(Rcharts.YAxis,{fontSize:10,width:36}),
                     h(Rcharts.Tooltip,{content:h(ChartTooltip)}),
                     h(Rcharts.Bar,{dataKey:"value",name:"Δ см",radius:[4,4,0,0]},
-                      wlRows.filter(function(r){return r.delta!=null;}).map(function(r,i){
-                        return h(Rcharts.Cell,{key:i,fill:r.delta>0?"#0284c7":(r.delta<0?"#d97706":"#94a3b8")});
+                      wlDeltaBarData.map(function(r,i){
+                        return h(Rcharts.Cell,{key:i,fill:r.value>0?"#0284c7":(r.value<0?"#d97706":"#94a3b8")});
                       })
                     )
                   )
                 )
               ),
               h("div",{className:"p-3 rounded-xl border bg-slate-50/50"},
-                h("div",{className:"text-xs font-bold text-[#0f2744] mb-2"},"Розподіл трендів портів"),
+                h("div",{className:"text-xs font-bold text-[#0f2744] mb-2"},"Розподіл трендів (фільтр)"),
                 h(Rcharts.ResponsiveContainer,{width:"100%",height:200},
                   h(Rcharts.PieChart,null,
                     h(Rcharts.Pie,{
-                      data:[
-                        {name:"Зростання",value:wlRising,fill:"#0284c7"},
-                        {name:"Стабільно",value:wlStable,fill:"#94a3b8"},
-                        {name:"Спад",value:wlFalling,fill:"#d97706"}
-                      ].filter(function(d){return d.value>0;}),
+                      data:wlPieData,
                       dataKey:"value",nameKey:"name",innerRadius:45,outerRadius:75,paddingAngle:2
                     },
-                      [wlRising,wlStable,wlFalling].map(function(_,i){return h(Rcharts.Cell,{key:i});})
+                      wlPieData.map(function(d,i){return h(Rcharts.Cell,{key:i,fill:d.fill});})
                     ),
                     h(Rcharts.Tooltip,{content:h(ChartTooltip)}),
                     h(Rcharts.Legend,{wrapperStyle:{fontSize:11}})
                   )
                 )
               )
-            )
+            ),
+            h("p",{className:"text-[11px] text-slate-500"},"Фільтри: порт, період (дата від/до), тип тренду, ліміт серій. «Скинути фільтри» повертає повний набір. Дані з усіх розпізнаних бюлетенів Л у базі.")
           ),
           // --- Якість розпізнавання ---
           h("div",{className:"card p-5 space-y-3 border-t-4 border-violet-600"},
@@ -2764,13 +2832,19 @@ React.useEffect(function(){syncFromSupabase();},[]);
           h("div",{className:"card p-5 space-y-4 border-t-4 border-amber-500"},
             h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
               h("div",null,
-                h("h3",{className:"text-base font-extrabold text-[#0f2744]"},"📈 Історичний аналіз льодових явищ і заторів"),
-                h("p",{className:"text-xs text-slate-500"},"Агрегація по всіх розпізнаних бюлетенях Л у базі ("+allIceRepsSorted.length+" шт.). «Затор/лід» = hasIce на порту або каналі.")
+                h("h3",{className:"text-base font-extrabold text-[#0f2744]"},"📈 Історичний аналіз льодових явищ і заторів (архів Л)"),
+                h("p",{className:"text-xs text-slate-500"},"Архів усіх розпізнаних бюлетенів Л у базі ("+allIceRepsSorted.length+" шт.). «Затор/лід» = hasIce на порту або каналі.")
               ),
               h("div",{className:"flex flex-wrap gap-1.5 text-[11px] font-mono"},
                 h("span",{className:"px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold"},"Днів з льодом: "+iceJamEvents.length),
                 h("span",{className:"px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold"},"Усього Л: "+allIceRepsSorted.length)
               )
+            ),
+            h("div",{className:"text-[11px] text-slate-600 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2.5 space-y-1"},
+              h("div",null,h("b",null,"Що в архіві: "),"кожний успішно розпізнаний льодовий бюлетень Л-N (PDF/DOCX) з датою, номером форми, станом портів/каналів і льодовими ознаками."),
+              h("div",null,h("b",null,"Як наповнюється: "),"ручне завантаження у «Подати звіт» або щоденний автоімпорт з Outlook (папка Звіти_АМПУ, відправник o.somin@mtu.gov.ua)."),
+              h("div",null,h("b",null,"Навіщо: "),"порівняння днів із льодом/заторами, закриті канали, тренд льодових явищ і зв’язок із погодою. Без регулярних Л-N архів і тренди рівнів води будуть неповними."),
+              h("div",null,h("b",null,"Якість: "),"перевіряйте блок «Якість розпізнавання» вище — низький % означає, що скан або шаблон варто перевірити перед аналізом.")
             ),
             allIceRepsSorted.length===0
               ? h("p",{className:"text-sm text-slate-500"},"Недостатньо історії. Завантажуйте бюлетень Л щодня — аналіз з’явиться автоматично.")
