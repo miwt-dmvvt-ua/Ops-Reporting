@@ -568,6 +568,43 @@ input:focus,select:focus,textarea:focus{
     var out=[]; blocks(body,out);
     return out.join("\n");
   }
+  // Послідовна нумерація льодових бюлетенів Л-1, Л-2, Л-3 …: номер з документа/імені файлу звіряється з рядом
+  // уже збережених бюлетенів (друкарська помилка на кшталт «Л – 12» замість «Л – 2» виправляється).
+  function resolveIceNumber(parsedNum,fileNum,prevNum){
+    if(prevNum!=null){
+      var exp=prevNum+1;
+      if(parsedNum===exp) return parsedNum;
+      if(fileNum===exp) return fileNum;
+      if(parsedNum!=null&&parsedNum>prevNum&&parsedNum-prevNum<=3) return parsedNum;
+      if(fileNum!=null&&fileNum>prevNum&&fileNum-prevNum<=3) return fileNum;
+      return exp;
+    }
+    if(parsedNum!=null&&fileNum!=null&&parsedNum!==fileNum) return fileNum;
+    return parsedNum!=null?parsedNum:fileNum;
+  }
+  function renumberIceBulletin(parsed,filename,reports){
+    var ib=parsed&&parsed.rawPayload&&parsed.rawPayload.iceBulletin; if(!ib) return parsed;
+    var numOf=function(s){var m=String(s||"").match(/(\d+)\s*$/);return m?parseInt(m[1],10):null;};
+    var fm=String(filename||"").match(/(?:^|[^А-Яа-яІіЇїЄєҐґA-Za-z])Л[-\s_–—]*(\d{1,3})(?!\d)/i);
+    var fileNum=fm?parseInt(fm[1],10):null, parsedNum=numOf(ib.documentNumber);
+    var key=function(d,t){return String(d||"").slice(0,10)+" "+String(t||"");};
+    var myKey=key(parsed.reportDate,parsed.reportTime), prev=null, prevKey="";
+    (reports||[]).forEach(function(r){
+      var b=r.rawPayload&&r.rawPayload.iceBulletin; if(!b) return;
+      if(filename&&r.sourceFilename===filename) return;
+      var k=key(r.reportDate,r.reportTime), n=numOf(b.documentNumber);
+      if(n==null||k>=myKey) return;
+      if(prev==null||k>prevKey){prev=n;prevKey=k;}
+    });
+    var num=resolveIceNumber(parsedNum,fileNum,prev);
+    if(num==null||num===parsedNum) return parsed;
+    var oldDoc=ib.documentNumber, newDoc="№ Л – "+num;
+    var rx=new RegExp(String(oldDoc).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?!\\d)","g");
+    ib.documentNumber=newDoc;
+    if(parsed.title) parsed.title=parsed.title.replace(rx,newDoc);
+    if(parsed.summaryNotes) parsed.summaryNotes=parsed.summaryNotes.replace(rx,newDoc);
+    return parsed;
+  }
   function extractCanalQueueNums(text){
     var s=String(text||"");
     var mIn=s.match(/(?:вх[іід.]*|заход[уі])\D{0,12}(\d+)/i);
@@ -1355,8 +1392,8 @@ React.useEffect(function(){syncFromSupabase();},[]);
         var localDup=db.reports.find(function(x){
           return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && Boolean(x.rawPayload&&x.rawPayload.iceBulletin)===isIceRep && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
         });
-        if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && !sameStamp(localDup.reportDate,localDup.reportTime)){
-          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&sameStamp(x.reportDate,x.reportTime);});
+        if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && (!sameStamp(localDup.reportDate,localDup.reportTime)||localDup.rawPayload.iceBulletin.documentNumber!==rep.rawPayload.iceBulletin.documentNumber)){
+          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&Boolean(x.rawPayload&&x.rawPayload.iceBulletin)&&sameStamp(x.reportDate,x.reportTime);});
           if(!clash){ isUpdate=true; rid=localDup.id; localDup=null; }
         }
         if(localDup) throw new Error("Дублікат: звіт за "+rep.reportDate+" "+rep.reportTime+" вже існує (ID #"+localDup.id+"). Для правок натисніть «✏️ Коригувати».");
@@ -1372,7 +1409,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
           var fQ=await sb.from("operational_reports").select("id,report_date,report_time,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
           if(fQ.data&&fQ.data.length){
             var fx=fQ.data[0];
-            if(isIceRep&&fx.raw_payload&&fx.raw_payload.iceBulletin&&!sameStamp(fx.report_date,fx.report_time)){ isUpdate=true; rid=fx.id; }
+            if(isIceRep&&fx.raw_payload&&fx.raw_payload.iceBulletin&&(!sameStamp(fx.report_date,fx.report_time)||fx.raw_payload.iceBulletin.documentNumber!==rep.rawPayload.iceBulletin.documentNumber)){ isUpdate=true; rid=fx.id; }
             else throw new Error("Файл «"+rep.sourceFilename+"» вже завантажено раніше (ID #"+fx.id+").");
           }
         }
@@ -1508,6 +1545,9 @@ React.useEffect(function(){syncFromSupabase();},[]);
 
     var handleFiles=async function(files){
       if(!files||!files.length)return;
+      // Пакет обробляємо від старішої дати до новішої (за датою в імені файлу), щоб нумерація Л-1, Л-2, Л-3 … йшла по порядку
+      var fdKey=function(f){var m=String(f.name||"").match(/(\d{2})[.\-_](\d{2})[.\-_](\d{4})/);return m?(m[3]+m[2]+m[1]):"";};
+      files=Array.prototype.slice.call(files).map(function(f,i){return{f:f,i:i};}).sort(function(a,b){var ka=fdKey(a.f),kb=fdKey(b.f);return (ka&&kb&&ka!==kb)?(ka<kb?-1:1):(a.i-b.i);}).map(function(x){return x.f;});
       var ok=0, errs=[];
       for(var fIdx=0;fIdx<files.length;fIdx++){
         var file=files[fIdx];
@@ -1620,7 +1660,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
               }
             }
           }
-          var parsed=parsePdfText(text,file.name), ent=sess.role==="admin"?db.enterprises.find(function(e){return parsed.reportType==="mprs_daily"?e.code==="MPRS":(parsed.reportType==="ampu_bulletin"?e.code==="AMPU":false);}):db.enterprises.find(function(e){return String(e.id)===String(sess.enterpriseId);});
+          var parsed=renumberIceBulletin(parsePdfText(text,file.name),file.name,db.reports), ent=sess.role==="admin"?db.enterprises.find(function(e){return parsed.reportType==="mprs_daily"?e.code==="MPRS":(parsed.reportType==="ampu_bulletin"?e.code==="AMPU":false);}):db.enterprises.find(function(e){return String(e.id)===String(sess.enterpriseId);});
           if(!ent) throw new Error("Не вдалося однозначно визначити підприємство для типу звіту "+parsed.reportType+". Перевірте довідник підприємств.");
           var entId=ent.id;
           var newRep=Object.assign({id:Date.now()+fIdx,enterpriseId:entId,status:sess.role==="admin"?"approved":"submitted",enterprise:{id:ent.id,code:ent.code,name:ent.name,shortName:ent.shortName,category:ent.category}},parsed);

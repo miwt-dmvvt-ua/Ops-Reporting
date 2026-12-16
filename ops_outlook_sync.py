@@ -689,6 +689,68 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
     }
 
 
+def resolve_ice_number(parsed_num, file_num, prev_num):
+    """Послідовна нумерація Л-1, Л-2, Л-3 …: номер з документа/імені файлу звіряється з попереднім бюлетенем."""
+    if prev_num is not None:
+        exp = prev_num + 1
+        if parsed_num == exp:
+            return parsed_num
+        if file_num == exp:
+            return file_num
+        if parsed_num is not None and 0 < parsed_num - prev_num <= 3:
+            return parsed_num
+        if file_num is not None and 0 < file_num - prev_num <= 3:
+            return file_num
+        return exp
+    if parsed_num is not None and file_num is not None and parsed_num != file_num:
+        return file_num
+    return parsed_num if parsed_num is not None else file_num
+
+
+def renumber_ice_bulletin(parsed, filename, ent_id):
+    """Виправляє номер Л (напр. «Л – 12» замість «Л – 2» через друкарську помилку в документі)."""
+    ib = (parsed.get("raw_payload") or {}).get("iceBulletin")
+    if not ib:
+        return
+    m = re.search(r"(\d+)\s*$", ib.get("documentNumber") or "")
+    parsed_num = int(m.group(1)) if m else None
+    fm = re.search(r"(?:^|[^А-Яа-яІіЇїЄєҐґA-Za-z])Л[-\s_–—]*(\d{1,3})(?!\d)", filename or "", re.I)
+    file_num = int(fm.group(1)) if fm else None
+    prev_num = None
+    try:
+        rows = sb_get("operational_reports", {
+            "enterprise_id": f"eq.{ent_id}",
+            "report_type": "eq.ampu_bulletin",
+            "report_date": f"lte.{parsed['report_date']}",
+            "select": "report_date,report_time,raw_payload,source_filename",
+            "order": "report_date.desc,report_time.desc",
+            "limit": "40",
+        }) or []
+        my_key = f"{parsed['report_date']} {parsed['report_time']}"
+        best = ""
+        for r in rows:
+            b = (r.get("raw_payload") or {}).get("iceBulletin")
+            if not b or (filename and r.get("source_filename") == filename):
+                continue
+            k = f"{str(r.get('report_date'))[:10]} {r.get('report_time')}"
+            mm = re.search(r"(\d+)\s*$", b.get("documentNumber") or "")
+            if not mm or k >= my_key:
+                continue
+            if prev_num is None or k > best:
+                prev_num, best = int(mm.group(1)), k
+    except Exception as ex:
+        log(f"Не вдалося визначити попередній номер Л: {ex}", "WARN")
+    num = resolve_ice_number(parsed_num, file_num, prev_num)
+    if num is None or num == parsed_num:
+        return
+    old_doc, new_doc = ib["documentNumber"], f"№ Л – {num}"
+    rx = re.compile(re.escape(old_doc) + r"(?!\d)")
+    ib["documentNumber"] = new_doc
+    for key in ("title", "summary_notes"):
+        if parsed.get(key):
+            parsed[key] = rx.sub(new_doc, parsed[key])
+
+
 def get_smtp_sender(item):
     try:
         if getattr(item, "SenderEmailType", "") == "EX" and item.Sender is not None:
@@ -889,6 +951,7 @@ def run_once():
                                 parsed = parse_report_text(text, fname, matched_src.get("enterprise_hint", "auto"))
                                 ent_code = "MPRS" if parsed["report_type"] == "mprs_daily" else "AMPU"
                                 ent_id = ent_by_code[ent_code]
+                                renumber_ice_bulletin(parsed, fname, ent_id)
 
                                 # Льодовий бюлетень Л і звичайний бюлетень АМПУ мають однаковий report_type —
                                 # дублікатом вважаємо лише запис того ж виду.

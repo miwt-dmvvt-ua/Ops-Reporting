@@ -1,6 +1,6 @@
 --- repo_orig/index.html	2026-12-16 12:08:27.715387946 +0200
-+++ repo/index.html	2026-12-16 12:28:58.967142558 +0200
-@@ -525,6 +525,49 @@
++++ repo/index.html	2026-12-16 12:33:17.775822085 +0200
+@@ -525,6 +525,86 @@
    var DEFAULT_CANALS=["Канал Суліна","МПК гирло «Бистре»","Бузько-Дніпровсько-Лиманський канал","Херсонський морський канал","Український морський коридор (Велика Одеса)"];
    var DEFAULT_PORTS=["Морський порт Південний","Морський порт Чорноморськ","Морський порт Одеса","Морський порт Ізмаїл","Морський порт Рені","Морський порт Усть-Дунайськ","Морський порт Миколаїв","СМП «Ольвія»","Морський порт Білгород-Дністровський"];
    function toIsoDate(dmy){var p=dmy.split(".");return p[2]+"-"+p[1]+"-"+p[0];}
@@ -47,10 +47,47 @@
 +    var out=[]; blocks(body,out);
 +    return out.join("\n");
 +  }
++  // Послідовна нумерація льодових бюлетенів Л-1, Л-2, Л-3 …: номер з документа/імені файлу звіряється з рядом
++  // уже збережених бюлетенів (друкарська помилка на кшталт «Л – 12» замість «Л – 2» виправляється).
++  function resolveIceNumber(parsedNum,fileNum,prevNum){
++    if(prevNum!=null){
++      var exp=prevNum+1;
++      if(parsedNum===exp) return parsedNum;
++      if(fileNum===exp) return fileNum;
++      if(parsedNum!=null&&parsedNum>prevNum&&parsedNum-prevNum<=3) return parsedNum;
++      if(fileNum!=null&&fileNum>prevNum&&fileNum-prevNum<=3) return fileNum;
++      return exp;
++    }
++    if(parsedNum!=null&&fileNum!=null&&parsedNum!==fileNum) return fileNum;
++    return parsedNum!=null?parsedNum:fileNum;
++  }
++  function renumberIceBulletin(parsed,filename,reports){
++    var ib=parsed&&parsed.rawPayload&&parsed.rawPayload.iceBulletin; if(!ib) return parsed;
++    var numOf=function(s){var m=String(s||"").match(/(\d+)\s*$/);return m?parseInt(m[1],10):null;};
++    var fm=String(filename||"").match(/(?:^|[^А-Яа-яІіЇїЄєҐґA-Za-z])Л[-\s_–—]*(\d{1,3})(?!\d)/i);
++    var fileNum=fm?parseInt(fm[1],10):null, parsedNum=numOf(ib.documentNumber);
++    var key=function(d,t){return String(d||"").slice(0,10)+" "+String(t||"");};
++    var myKey=key(parsed.reportDate,parsed.reportTime), prev=null, prevKey="";
++    (reports||[]).forEach(function(r){
++      var b=r.rawPayload&&r.rawPayload.iceBulletin; if(!b) return;
++      if(filename&&r.sourceFilename===filename) return;
++      var k=key(r.reportDate,r.reportTime), n=numOf(b.documentNumber);
++      if(n==null||k>=myKey) return;
++      if(prev==null||k>prevKey){prev=n;prevKey=k;}
++    });
++    var num=resolveIceNumber(parsedNum,fileNum,prev);
++    if(num==null||num===parsedNum) return parsed;
++    var oldDoc=ib.documentNumber, newDoc="№ Л – "+num;
++    var rx=new RegExp(String(oldDoc).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?!\\d)","g");
++    ib.documentNumber=newDoc;
++    if(parsed.title) parsed.title=parsed.title.replace(rx,newDoc);
++    if(parsed.summaryNotes) parsed.summaryNotes=parsed.summaryNotes.replace(rx,newDoc);
++    return parsed;
++  }
    function extractCanalQueueNums(text){
      var s=String(text||"");
      var mIn=s.match(/(?:вх[іід.]*|заход[уі])\D{0,12}(\d+)/i);
-@@ -632,27 +675,38 @@
+@@ -632,27 +712,38 @@
        src = src.replace(/[ \t]+/g," ").replace(/\n+/g,"\n").trim();
        var flat = src.replace(/\n/g," ");
  
@@ -101,7 +138,7 @@
        var dispatcher = dispMatch ? dispMatch[1].trim() : "ДП «АМПУ»";
  
        var knownObjects = [
-@@ -696,7 +750,7 @@
+@@ -696,7 +787,7 @@
          var iceCondition = iceM ? iceM[0].trim() : (waterLevel ? "Дані про лід не зазначено" : "—");
          var hasIce = /дрейфуючий\s+лід|припай|шуга|лід\s+\d/i.test(iceCondition) && !/льоду\s+немає/i.test(iceCondition);
  
@@ -110,7 +147,7 @@
          var wind = windM ? windM[1].trim().replace(/[,;]+$/,"") : null;
          var tAirM = seg.match(/Т\s*пов\.\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
          var tWaterM = seg.match(/Т\s*води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
-@@ -1293,17 +1347,34 @@
+@@ -1293,17 +1384,34 @@
        var sb=getSupabaseClient(); if(!sb) throw new Error("Supabase не підключено. Звіт не збережено на сервері; локальний режим не приймає цю операцію як успішну.");
        var payload={enterprise_id:rep.enterpriseId,report_type:rep.reportType,report_date:rep.reportDate,report_time:rep.reportTime,period_start:rep.periodStart||null,period_end:rep.periodEnd||null,title:rep.title,dispatcher_name:rep.dispatcherName||null,source_filename:rep.sourceFilename||null,status:rep.status,units_on_duty:rep.unitsOnDuty??null,units_total:rep.unitsTotal??null,summary_notes:rep.summaryNotes||null,raw_payload:rep.rawPayload||null};
        var rid=rep.id;
@@ -123,8 +160,8 @@
 -          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
 +          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && Boolean(x.rawPayload&&x.rawPayload.iceBulletin)===isIceRep && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
          });
-+        if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && !sameStamp(localDup.reportDate,localDup.reportTime)){
-+          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&sameStamp(x.reportDate,x.reportTime);});
++        if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && (!sameStamp(localDup.reportDate,localDup.reportTime)||localDup.rawPayload.iceBulletin.documentNumber!==rep.rawPayload.iceBulletin.documentNumber)){
++          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&Boolean(x.rawPayload&&x.rawPayload.iceBulletin)&&sameStamp(x.reportDate,x.reportTime);});
 +          if(!clash){ isUpdate=true; rid=localDup.id; localDup=null; }
 +        }
          if(localDup) throw new Error("Дублікат: звіт за "+rep.reportDate+" "+rep.reportTime+" вже існує (ID #"+localDup.id+"). Для правок натисніть «✏️ Коригувати».");
@@ -144,13 +181,23 @@
 +          var fQ=await sb.from("operational_reports").select("id,report_date,report_time,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
 +          if(fQ.data&&fQ.data.length){
 +            var fx=fQ.data[0];
-+            if(isIceRep&&fx.raw_payload&&fx.raw_payload.iceBulletin&&!sameStamp(fx.report_date,fx.report_time)){ isUpdate=true; rid=fx.id; }
++            if(isIceRep&&fx.raw_payload&&fx.raw_payload.iceBulletin&&(!sameStamp(fx.report_date,fx.report_time)||fx.raw_payload.iceBulletin.documentNumber!==rep.rawPayload.iceBulletin.documentNumber)){ isUpdate=true; rid=fx.id; }
 +            else throw new Error("Файл «"+rep.sourceFilename+"» вже завантажено раніше (ID #"+fx.id+").");
 +          }
          }
        }
        payload.id=isUpdate?rid:undefined;
-@@ -1501,44 +1572,7 @@
+@@ -1437,6 +1545,9 @@
+ 
+     var handleFiles=async function(files){
+       if(!files||!files.length)return;
++      // Пакет обробляємо від старішої дати до новішої (за датою в імені файлу), щоб нумерація Л-1, Л-2, Л-3 … йшла по порядку
++      var fdKey=function(f){var m=String(f.name||"").match(/(\d{2})[.\-_](\d{2})[.\-_](\d{4})/);return m?(m[3]+m[2]+m[1]):"";};
++      files=Array.prototype.slice.call(files).map(function(f,i){return{f:f,i:i};}).sort(function(a,b){var ka=fdKey(a.f),kb=fdKey(b.f);return (ka&&kb&&ka!==kb)?(ka<kb?-1:1):(a.i-b.i);}).map(function(x){return x.f;});
+       var ok=0, errs=[];
+       for(var fIdx=0;fIdx<files.length;fIdx++){
+         var file=files[fIdx];
+@@ -1501,44 +1612,7 @@
                var zipDoc = await JSZip.loadAsync(abWord);
                var docXmlFile = zipDoc.file("word/document.xml");
                if(!docXmlFile) throw new Error("Файл word/document.xml не знайдено (можливо, пошкоджений або не Word-документ)");
@@ -196,7 +243,13 @@
              }
            } else {
              if(!window.pdfjsLib)throw new Error("PDF.js недоступний офлайн");
-@@ -1591,7 +1625,7 @@
+@@ -1586,12 +1660,12 @@
+               }
+             }
+           }
+-          var parsed=parsePdfText(text,file.name), ent=sess.role==="admin"?db.enterprises.find(function(e){return parsed.reportType==="mprs_daily"?e.code==="MPRS":(parsed.reportType==="ampu_bulletin"?e.code==="AMPU":false);}):db.enterprises.find(function(e){return String(e.id)===String(sess.enterpriseId);});
++          var parsed=renumberIceBulletin(parsePdfText(text,file.name),file.name,db.reports), ent=sess.role==="admin"?db.enterprises.find(function(e){return parsed.reportType==="mprs_daily"?e.code==="MPRS":(parsed.reportType==="ampu_bulletin"?e.code==="AMPU":false);}):db.enterprises.find(function(e){return String(e.id)===String(sess.enterpriseId);});
+           if(!ent) throw new Error("Не вдалося однозначно визначити підприємство для типу звіту "+parsed.reportType+". Перевірте довідник підприємств.");
            var entId=ent.id;
            var newRep=Object.assign({id:Date.now()+fIdx,enterpriseId:entId,status:sess.role==="admin"?"approved":"submitted",enterprise:{id:ent.id,code:ent.code,name:ent.name,shortName:ent.shortName,category:ent.category}},parsed);
            var res=await persistReportToSupabase(newRep,false);
@@ -205,7 +258,7 @@
          }catch(ex){errs.push(file.name+": "+(ex.message||ex));}
        }
        var next=Object.assign({},db,{reports:db.reports.slice()}); saveDb(next); setDb(next);
-@@ -2346,7 +2380,7 @@
+@@ -2346,7 +2420,7 @@
              h("div",{className:"text-[11px] text-slate-500 mt-1"},"Автоматичний парсинг МПРС (+ Додаток) та АМПУ із записом у Supabase"),
              h("input",{type:"file",multiple:true,accept:".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document",onChange:function(e){handleFiles(e.target.files);},className:"hidden"})
            ),
@@ -215,7 +268,7 @@
          h("div",{className:(editingRepId?"lg:col-span-12":"lg:col-span-8")+" card p-6 space-y-5"},
            h("div",{className:"flex flex-wrap justify-between items-center gap-2 border-b pb-3"},
 --- repo_orig/ops_outlook_sync.py	2026-12-16 12:08:27.715500849 +0200
-+++ repo/ops_outlook_sync.py	2026-12-16 12:28:58.971972013 +0200
++++ repo/ops_outlook_sync.py	2026-12-16 12:32:42.286805977 +0200
 @@ -109,16 +109,64 @@
  
  
@@ -384,9 +437,80 @@
                  "airTemp": t_air.group(1).strip().replace(",", ".") if t_air else None,
                  "waterTemp": t_w.group(1).strip().replace(",", ".") if t_w else None,
                  "visibility": vis.group(1).strip() if vis else None,
-@@ -826,13 +890,19 @@
+@@ -625,6 +689,68 @@
+     }
+ 
+ 
++def resolve_ice_number(parsed_num, file_num, prev_num):
++    """Послідовна нумерація Л-1, Л-2, Л-3 …: номер з документа/імені файлу звіряється з попереднім бюлетенем."""
++    if prev_num is not None:
++        exp = prev_num + 1
++        if parsed_num == exp:
++            return parsed_num
++        if file_num == exp:
++            return file_num
++        if parsed_num is not None and 0 < parsed_num - prev_num <= 3:
++            return parsed_num
++        if file_num is not None and 0 < file_num - prev_num <= 3:
++            return file_num
++        return exp
++    if parsed_num is not None and file_num is not None and parsed_num != file_num:
++        return file_num
++    return parsed_num if parsed_num is not None else file_num
++
++
++def renumber_ice_bulletin(parsed, filename, ent_id):
++    """Виправляє номер Л (напр. «Л – 12» замість «Л – 2» через друкарську помилку в документі)."""
++    ib = (parsed.get("raw_payload") or {}).get("iceBulletin")
++    if not ib:
++        return
++    m = re.search(r"(\d+)\s*$", ib.get("documentNumber") or "")
++    parsed_num = int(m.group(1)) if m else None
++    fm = re.search(r"(?:^|[^А-Яа-яІіЇїЄєҐґA-Za-z])Л[-\s_–—]*(\d{1,3})(?!\d)", filename or "", re.I)
++    file_num = int(fm.group(1)) if fm else None
++    prev_num = None
++    try:
++        rows = sb_get("operational_reports", {
++            "enterprise_id": f"eq.{ent_id}",
++            "report_type": "eq.ampu_bulletin",
++            "report_date": f"lte.{parsed['report_date']}",
++            "select": "report_date,report_time,raw_payload,source_filename",
++            "order": "report_date.desc,report_time.desc",
++            "limit": "40",
++        }) or []
++        my_key = f"{parsed['report_date']} {parsed['report_time']}"
++        best = ""
++        for r in rows:
++            b = (r.get("raw_payload") or {}).get("iceBulletin")
++            if not b or (filename and r.get("source_filename") == filename):
++                continue
++            k = f"{str(r.get('report_date'))[:10]} {r.get('report_time')}"
++            mm = re.search(r"(\d+)\s*$", b.get("documentNumber") or "")
++            if not mm or k >= my_key:
++                continue
++            if prev_num is None or k > best:
++                prev_num, best = int(mm.group(1)), k
++    except Exception as ex:
++        log(f"Не вдалося визначити попередній номер Л: {ex}", "WARN")
++    num = resolve_ice_number(parsed_num, file_num, prev_num)
++    if num is None or num == parsed_num:
++        return
++    old_doc, new_doc = ib["documentNumber"], f"№ Л – {num}"
++    rx = re.compile(re.escape(old_doc) + r"(?!\d)")
++    ib["documentNumber"] = new_doc
++    for key in ("title", "summary_notes"):
++        if parsed.get(key):
++            parsed[key] = rx.sub(new_doc, parsed[key])
++
++
+ def get_smtp_sender(item):
+     try:
+         if getattr(item, "SenderEmailType", "") == "EX" and item.Sender is not None:
+@@ -825,14 +951,21 @@
+                                 parsed = parse_report_text(text, fname, matched_src.get("enterprise_hint", "auto"))
                                  ent_code = "MPRS" if parsed["report_type"] == "mprs_daily" else "AMPU"
                                  ent_id = ent_by_code[ent_code]
++                                renumber_ice_bulletin(parsed, fname, ent_id)
  
 -                                dup = sb_get("operational_reports", {
 -                                    "enterprise_id": f"eq.{ent_id}",
@@ -412,8 +536,8 @@
                                      stats["duplicates"] += 1
                                      log(f"  -> Звіт уже існує в БД ({ent_code} {parsed['report_date']} {parsed['report_time']}): '{fname}'")
 --- repo_orig/CHANGELOG.md	2026-12-16 12:08:27.715310528 +0200
-+++ repo/CHANGELOG.md	2026-12-16 12:29:15.598069722 +0200
-@@ -1,5 +1,21 @@
++++ repo/CHANGELOG.md	2026-12-16 12:33:36.327578174 +0200
+@@ -1,5 +1,22 @@
  # Changelog
  
 +## 2026-12-16 (2) — Виправлення парсингу «Льодова Л-N» (дата/номер/диспетчер)
@@ -429,6 +553,7 @@
 +- **Вітер:** значення типу «S = 4 м/с.» більше не губиться (крапка перед «Т пов.»).
 +- **Повторне завантаження:** льодовий бюлетень, раніше збережений з хибною датою (старий парсер), більше не блокує повторне завантаження того ж файлу як «дублікат» — запис оновлюється.
 +- **Дублікати Л і звичайного бюлетеня.** Льодовий бюлетень має той самий `report_type=ampu_bulletin`, тому за дату/час, на які вже є ЗВИЧАЙНИЙ бюлетень АМПУ, Л відхилявся як «Дублікат» (і в браузері, і в Outlook-синхронізації). Тепер дублікат — лише запис того ж виду (Л проти Л, звичайний проти звичайного).
++- **Послідовна нумерація Л-1, Л-2, Л-3 …** Номер з документа/імені файлу звіряється з рядом уже збережених бюлетенів: друкарська помилка «№ Л – 12» (замість «Л – 2») виправляється на «№ Л – 2»; допускається пропуск до 2 днів. Пакет файлів обробляється від старішої дати до новішої. Повторне завантаження вже збереженого файлу виправляє його номер.
 +- Помилки завантаження показуються червоним блоком (раніше — зеленим, і їх легко було не помітити).
 +- Word COM (.doc): службові символи клітинок/абзаців (`\x07`, `\r`, `\t`) перетворюються на розділювачі.
 +
