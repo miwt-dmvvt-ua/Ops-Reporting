@@ -1353,7 +1353,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
       var sameStamp=function(d,t){return normDateStr(d)===normDateStr(rep.reportDate)&&String(t||"")===String(rep.reportTime||"");};
       if(!isUpdate){
         var localDup=db.reports.find(function(x){
-          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
+          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && Boolean(x.rawPayload&&x.rawPayload.iceBulletin)===isIceRep && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
         });
         if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && !sameStamp(localDup.reportDate,localDup.reportTime)){
           var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&sameStamp(x.reportDate,x.reportTime);});
@@ -1362,9 +1362,12 @@ React.useEffect(function(){syncFromSupabase();},[]);
         if(localDup) throw new Error("Дублікат: звіт за "+rep.reportDate+" "+rep.reportTime+" вже існує (ID #"+localDup.id+"). Для правок натисніть «✏️ Коригувати».");
       }
       if(!isUpdate){
-        var dupQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(1);
+        // Льодовий бюлетень Л і звичайний бюлетень АМПУ мають один report_type, тому дублікатом вважається
+        // лише запис ТОГО Ж ВИДУ (інакше Л за дату, на яку вже є звичайний бюлетень, відхиляється як «дублікат»).
+        var dupQ=await sb.from("operational_reports").select("id,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(50);
         if(dupQ.error) throw dupQ.error;
-        if(dupQ.data&&dupQ.data.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupQ.data[0].id+").");
+        var dupSame=(dupQ.data||[]).filter(function(x){return Boolean(x.raw_payload&&x.raw_payload.iceBulletin)===isIceRep;});
+        if(dupSame.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupSame[0].id+").");
         if(rep.sourceFilename){
           var fQ=await sb.from("operational_reports").select("id,report_date,report_time,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
           if(fQ.data&&fQ.data.length){
@@ -2377,7 +2380,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
             h("div",{className:"text-[11px] text-slate-500 mt-1"},"Автоматичний парсинг МПРС (+ Додаток) та АМПУ із записом у Supabase"),
             h("input",{type:"file",multiple:true,accept:".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document",onChange:function(e){handleFiles(e.target.files);},className:"hidden"})
           ),
-          pdfMsg&&h("div",{className:"p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800"},pdfMsg)
+          pdfMsg&&h("div",{className:"p-3 rounded-lg border text-xs font-semibold "+(/Помилк/.test(pdfMsg)?"bg-red-50 border-red-300 text-red-800":"bg-emerald-50 border-emerald-200 text-emerald-800")},pdfMsg)
         ),
         h("div",{className:(editingRepId?"lg:col-span-12":"lg:col-span-8")+" card p-6 space-y-5"},
           h("div",{className:"flex flex-wrap justify-between items-center gap-2 border-b pb-3"},

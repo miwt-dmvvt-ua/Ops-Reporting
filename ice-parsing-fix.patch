@@ -1,5 +1,5 @@
 --- repo_orig/index.html	2026-12-16 12:08:27.715387946 +0200
-+++ repo/index.html	2026-12-16 12:10:48.727499802 +0200
++++ repo/index.html	2026-12-16 12:28:58.967142558 +0200
 @@ -525,6 +525,49 @@
    var DEFAULT_CANALS=["Канал Суліна","МПК гирло «Бистре»","Бузько-Дніпровсько-Лиманський канал","Херсонський морський канал","Український морський коридор (Велика Одеса)"];
    var DEFAULT_PORTS=["Морський порт Південний","Морський порт Чорноморськ","Морський порт Одеса","Морський порт Ізмаїл","Морський порт Рені","Морський порт Усть-Дунайськ","Морський порт Миколаїв","СМП «Ольвія»","Морський порт Білгород-Дністровський"];
@@ -110,7 +110,7 @@
          var wind = windM ? windM[1].trim().replace(/[,;]+$/,"") : null;
          var tAirM = seg.match(/Т\s*пов\.\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
          var tWaterM = seg.match(/Т\s*води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
-@@ -1293,17 +1347,31 @@
+@@ -1293,17 +1347,34 @@
        var sb=getSupabaseClient(); if(!sb) throw new Error("Supabase не підключено. Звіт не збережено на сервері; локальний режим не приймає цю операцію як успішну.");
        var payload={enterprise_id:rep.enterpriseId,report_type:rep.reportType,report_date:rep.reportDate,report_time:rep.reportTime,period_start:rep.periodStart||null,period_end:rep.periodEnd||null,title:rep.title,dispatcher_name:rep.dispatcherName||null,source_filename:rep.sourceFilename||null,status:rep.status,units_on_duty:rep.unitsOnDuty??null,units_total:rep.unitsTotal??null,summary_notes:rep.summaryNotes||null,raw_payload:rep.rawPayload||null};
        var rid=rep.id;
@@ -120,18 +120,24 @@
 +      var sameStamp=function(d,t){return normDateStr(d)===normDateStr(rep.reportDate)&&String(t||"")===String(rep.reportTime||"");};
        if(!isUpdate){
          var localDup=db.reports.find(function(x){
-           return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
+-          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
++          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && Boolean(x.rawPayload&&x.rawPayload.iceBulletin)===isIceRep && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
          });
 +        if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && !sameStamp(localDup.reportDate,localDup.reportTime)){
 +          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&sameStamp(x.reportDate,x.reportTime);});
 +          if(!clash){ isUpdate=true; rid=localDup.id; localDup=null; }
 +        }
          if(localDup) throw new Error("Дублікат: звіт за "+rep.reportDate+" "+rep.reportTime+" вже існує (ID #"+localDup.id+"). Для правок натисніть «✏️ Коригувати».");
+-        var dupQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(1);
 +      }
 +      if(!isUpdate){
-         var dupQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(1);
++        // Льодовий бюлетень Л і звичайний бюлетень АМПУ мають один report_type, тому дублікатом вважається
++        // лише запис ТОГО Ж ВИДУ (інакше Л за дату, на яку вже є звичайний бюлетень, відхиляється як «дублікат»).
++        var dupQ=await sb.from("operational_reports").select("id,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(50);
          if(dupQ.error) throw dupQ.error;
-         if(dupQ.data&&dupQ.data.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupQ.data[0].id+").");
+-        if(dupQ.data&&dupQ.data.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupQ.data[0].id+").");
++        var dupSame=(dupQ.data||[]).filter(function(x){return Boolean(x.raw_payload&&x.raw_payload.iceBulletin)===isIceRep;});
++        if(dupSame.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupSame[0].id+").");
          if(rep.sourceFilename){
 -          var fQ=await sb.from("operational_reports").select("id").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
 -          if(fQ.data&&fQ.data.length) throw new Error("Файл «"+rep.sourceFilename+"» вже завантажено раніше (ID #"+fQ.data[0].id+").");
@@ -144,7 +150,7 @@
          }
        }
        payload.id=isUpdate?rid:undefined;
-@@ -1501,44 +1569,7 @@
+@@ -1501,44 +1572,7 @@
                var zipDoc = await JSZip.loadAsync(abWord);
                var docXmlFile = zipDoc.file("word/document.xml");
                if(!docXmlFile) throw new Error("Файл word/document.xml не знайдено (можливо, пошкоджений або не Word-документ)");
@@ -190,7 +196,7 @@
              }
            } else {
              if(!window.pdfjsLib)throw new Error("PDF.js недоступний офлайн");
-@@ -1591,7 +1622,7 @@
+@@ -1591,7 +1625,7 @@
            var entId=ent.id;
            var newRep=Object.assign({id:Date.now()+fIdx,enterpriseId:entId,status:sess.role==="admin"?"approved":"submitted",enterprise:{id:ent.id,code:ent.code,name:ent.name,shortName:ent.shortName,category:ent.category}},parsed);
            var res=await persistReportToSupabase(newRep,false);
@@ -199,8 +205,17 @@
          }catch(ex){errs.push(file.name+": "+(ex.message||ex));}
        }
        var next=Object.assign({},db,{reports:db.reports.slice()}); saveDb(next); setDb(next);
+@@ -2346,7 +2380,7 @@
+             h("div",{className:"text-[11px] text-slate-500 mt-1"},"Автоматичний парсинг МПРС (+ Додаток) та АМПУ із записом у Supabase"),
+             h("input",{type:"file",multiple:true,accept:".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document",onChange:function(e){handleFiles(e.target.files);},className:"hidden"})
+           ),
+-          pdfMsg&&h("div",{className:"p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800"},pdfMsg)
++          pdfMsg&&h("div",{className:"p-3 rounded-lg border text-xs font-semibold "+(/Помилк/.test(pdfMsg)?"bg-red-50 border-red-300 text-red-800":"bg-emerald-50 border-emerald-200 text-emerald-800")},pdfMsg)
+         ),
+         h("div",{className:(editingRepId?"lg:col-span-12":"lg:col-span-8")+" card p-6 space-y-5"},
+           h("div",{className:"flex flex-wrap justify-between items-center gap-2 border-b pb-3"},
 --- repo_orig/ops_outlook_sync.py	2026-12-16 12:08:27.715500849 +0200
-+++ repo/ops_outlook_sync.py	2026-12-16 12:09:57.693540928 +0200
++++ repo/ops_outlook_sync.py	2026-12-16 12:28:58.971972013 +0200
 @@ -109,16 +109,64 @@
  
  
@@ -369,9 +384,36 @@
                  "airTemp": t_air.group(1).strip().replace(",", ".") if t_air else None,
                  "waterTemp": t_w.group(1).strip().replace(",", ".") if t_w else None,
                  "visibility": vis.group(1).strip() if vis else None,
+@@ -826,13 +890,19 @@
+                                 ent_code = "MPRS" if parsed["report_type"] == "mprs_daily" else "AMPU"
+                                 ent_id = ent_by_code[ent_code]
+ 
+-                                dup = sb_get("operational_reports", {
+-                                    "enterprise_id": f"eq.{ent_id}",
+-                                    "report_type": f"eq.{parsed['report_type']}",
+-                                    "report_date": f"eq.{parsed['report_date']}",
+-                                    "report_time": f"eq.{parsed['report_time']}",
+-                                    "select": "id",
+-                                })
++                                # Льодовий бюлетень Л і звичайний бюлетень АМПУ мають однаковий report_type —
++                                # дублікатом вважаємо лише запис того ж виду.
++                                new_is_ice = bool((parsed.get("raw_payload") or {}).get("iceBulletin"))
++                                dup = [
++                                    d for d in (sb_get("operational_reports", {
++                                        "enterprise_id": f"eq.{ent_id}",
++                                        "report_type": f"eq.{parsed['report_type']}",
++                                        "report_date": f"eq.{parsed['report_date']}",
++                                        "report_time": f"eq.{parsed['report_time']}",
++                                        "select": "id,raw_payload",
++                                    }) or [])
++                                    if bool((d.get("raw_payload") or {}).get("iceBulletin")) == new_is_ice
++                                ]
+                                 if dup:
+                                     stats["duplicates"] += 1
+                                     log(f"  -> Звіт уже існує в БД ({ent_code} {parsed['report_date']} {parsed['report_time']}): '{fname}'")
 --- repo_orig/CHANGELOG.md	2026-12-16 12:08:27.715310528 +0200
-+++ repo/CHANGELOG.md	2026-12-16 12:11:17.064207185 +0200
-@@ -1,5 +1,19 @@
++++ repo/CHANGELOG.md	2026-12-16 12:29:15.598069722 +0200
+@@ -1,5 +1,21 @@
  # Changelog
  
 +## 2026-12-16 (2) — Виправлення парсингу «Льодова Л-N» (дата/номер/диспетчер)
@@ -386,6 +428,8 @@
 +- **Диспетчер:** підтримано ініціали з пробілом («В. О. Істомін»).
 +- **Вітер:** значення типу «S = 4 м/с.» більше не губиться (крапка перед «Т пов.»).
 +- **Повторне завантаження:** льодовий бюлетень, раніше збережений з хибною датою (старий парсер), більше не блокує повторне завантаження того ж файлу як «дублікат» — запис оновлюється.
++- **Дублікати Л і звичайного бюлетеня.** Льодовий бюлетень має той самий `report_type=ampu_bulletin`, тому за дату/час, на які вже є ЗВИЧАЙНИЙ бюлетень АМПУ, Л відхилявся як «Дублікат» (і в браузері, і в Outlook-синхронізації). Тепер дублікат — лише запис того ж виду (Л проти Л, звичайний проти звичайного).
++- Помилки завантаження показуються червоним блоком (раніше — зеленим, і їх легко було не помітити).
 +- Word COM (.doc): службові символи клітинок/абзаців (`\x07`, `\r`, `\t`) перетворюються на розділювачі.
 +
  ## 2026-12-16 — Льодові бюлетені Л-N (не лише Л-1)

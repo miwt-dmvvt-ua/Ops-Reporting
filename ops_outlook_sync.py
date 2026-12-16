@@ -890,13 +890,19 @@ def run_once():
                                 ent_code = "MPRS" if parsed["report_type"] == "mprs_daily" else "AMPU"
                                 ent_id = ent_by_code[ent_code]
 
-                                dup = sb_get("operational_reports", {
-                                    "enterprise_id": f"eq.{ent_id}",
-                                    "report_type": f"eq.{parsed['report_type']}",
-                                    "report_date": f"eq.{parsed['report_date']}",
-                                    "report_time": f"eq.{parsed['report_time']}",
-                                    "select": "id",
-                                })
+                                # Льодовий бюлетень Л і звичайний бюлетень АМПУ мають однаковий report_type —
+                                # дублікатом вважаємо лише запис того ж виду.
+                                new_is_ice = bool((parsed.get("raw_payload") or {}).get("iceBulletin"))
+                                dup = [
+                                    d for d in (sb_get("operational_reports", {
+                                        "enterprise_id": f"eq.{ent_id}",
+                                        "report_type": f"eq.{parsed['report_type']}",
+                                        "report_date": f"eq.{parsed['report_date']}",
+                                        "report_time": f"eq.{parsed['report_time']}",
+                                        "select": "id,raw_payload",
+                                    }) or [])
+                                    if bool((d.get("raw_payload") or {}).get("iceBulletin")) == new_is_ice
+                                ]
                                 if dup:
                                     stats["duplicates"] += 1
                                     log(f"  -> Звіт уже існує в БД ({ent_code} {parsed['report_date']} {parsed['report_time']}): '{fname}'")
