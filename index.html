@@ -1430,15 +1430,10 @@ React.useEffect(function(){syncFromSupabase();},[]);
         var dupQ=await sb.from("operational_reports").select("id,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(50);
         if(dupQ.error) throw dupQ.error;
         var dupAny=(dupQ.data||[]);
+        // Після FIX_ICE_AMPU_SLOT.sql лід і звичайний АМПУ можуть ділити дату/час.
+        // Дублікат — лише той самий вид (лід↔лід або звичайний↔звичайний).
         var dupSame=dupAny.filter(function(x){return Boolean(x.raw_payload&&x.raw_payload.iceBulletin)===isIceRep;});
-        if(dupSame.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupSame[0].id+"). Для правок — «✏️ Коригувати».");
-        // Унікальний індекс БД (enterprise+type+date+time) не розрізняє Л-1 і звичайний АМПУ —
-        // якщо слот зайнятий іншим видом звіту, не б'ємося в 409, а пояснюємо користувачу.
-        if(dupAny.length){
-          var other=dupAny[0];
-          var otherIce=Boolean(other.raw_payload&&other.raw_payload.iceBulletin);
-          throw new Error("Слот "+rep.reportDate+" "+rep.reportTime+" уже зайнятий "+(otherIce?"льодовим Л-1":"бюлетенем АМПУ")+" (ID #"+other.id+"). Змініть час звіту (напр. 06:01) або коригуйте наявний запис.");
-        }
+        if(dupSame.length) throw new Error("Дублікат у Supabase: "+(isIceRep?"льодовий Л-1":"звіт")+" за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupSame[0].id+"). Для правок — «✏️ Коригувати».");
         if(rep.sourceFilename){
           var fQ=await sb.from("operational_reports").select("id,report_date,report_time,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
           if(fQ.data&&fQ.data.length){
