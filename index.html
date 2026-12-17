@@ -287,7 +287,16 @@ input:focus,select:focus,textarea:focus{
   $("fsDown").onclick=function(){setFs(fs-0.1);}; $("fsUp").onclick=function(){setFs(fs+0.1);}; $("fsReset").onclick=function(){setFs(1);}; setFs(fs);
 
   function hashStr(s){ var h=2166136261,v="ps-salt-v2:"+s; for(var r=0;r<64;r++) for(var i=0;i<v.length;i++){h^=v.charCodeAt(i);h=Math.imul(h,16777619);} return (h>>>0).toString(16); }
-  var ADMIN_PASS_HASH = hashStr("46amimop");
+  var ADMIN_PASS_MIN = 2101;
+  var ADMIN_PASS_MAX = 2110;
+  /** Пароль адміна: будь-яке ціле з діапазону 2101…2110 (крок 1). Старий «46amimop» більше не приймається. */
+  function isAdminPassword(p){
+    var t = String(p == null ? "" : p).trim();
+    if(!/^\d+$/.test(t)) return false;
+    var n = Number(t);
+    return n >= ADMIN_PASS_MIN && n <= ADMIN_PASS_MAX && n === Math.floor(n);
+  }
+  var ADMIN_PASS_HASH = hashStr(String(ADMIN_PASS_MIN)); // для seed localStorage; перевірка входу — через isAdminPassword
 
   function getSbConfig(){ try{var s=JSON.parse(localStorage.getItem(SB_CFG_KEY)||"null");if(s&&s.url&&s.key)return s;}catch(e){} return {url:NEXT_PUBLIC_SUPABASE_URL,key:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}; }
   function getSupabaseClient(){
@@ -1474,7 +1483,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
           err&&h("div",{className:"text-xs text-rose-600 font-semibold"},err),
           h("button",{id:"loginSubmitBtn",type:"button",onClick:function(){
             setErr("");
-            if(mode==="admin"){if(hashStr(pass.trim())!==ADMIN_PASS_HASH){setErr("Невірний пароль адміністратора");return;}var s2={role:"admin",enterpriseId:null};sessionStorage.setItem(SESS_KEY,JSON.stringify(s2));setSess(s2);setPass("");return;}
+            if(mode==="admin"){if(!isAdminPassword(pass)){setErr("Невірний пароль адміністратора (допустимо 2101–2110)");return;}var s2={role:"admin",enterpriseId:null};sessionStorage.setItem(SESS_KEY,JSON.stringify(s2));setSess(s2);setPass("");return;}
             var ent=db.enterprises.find(function(e){return e.code===entCode;});if(!ent||!ent.pass){setErr("Пароль підприємства ще не призначено адміністратором.");return;}if(hashStr(pass.trim())!==ent.pass){setErr("Невірний пароль підприємства.");return;}var s3={role:"enterprise",enterpriseId:ent.id};sessionStorage.setItem(SESS_KEY,JSON.stringify(s3));setSess(s3);setPass("");
           },className:"w-full py-2.5 rounded-lg bg-[#0f2744] text-white text-sm font-bold hover:bg-[#12355b]"},"Увійти в систему")
         )
