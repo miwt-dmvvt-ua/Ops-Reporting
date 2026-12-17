@@ -1165,7 +1165,26 @@ function LeafletMaritimeMap(props){
     return h(R.ResponsiveContainer,{width:"100%",height:220},h(R.PieChart,null,h(R.Tooltip,{content:h(ChartTooltip)}),h(R.Pie,{data:data,dataKey:"value",nameKey:"name",innerRadius:chartType==="pie"?0:50,outerRadius:80,paddingAngle:chartType==="pie"?1:3,strokeWidth:0,onClick:onItemClick},data.map(function(e,idx){return h(R.Cell,{key:idx,fill:e.fill,style:{cursor:"pointer"}});}))));
   }
 
-  function App(){
+  
+  function todayKyivStr(){
+    try{ return new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Kyiv"}); }
+    catch(e){ return new Date().toISOString().slice(0,10); }
+  }
+  function monthKeyFromDateStr(d){
+    var x=String(d||todayKyivStr());
+    return x.length>=7 ? x.slice(0,7) : x;
+  }
+  function monthStartStr(ym){
+    return String(ym||monthKeyFromDateStr())+"-01";
+  }
+  function monthEndStr(ym){
+    var p=String(ym||monthKeyFromDateStr()).split("-");
+    var y=Number(p[0]), m=Number(p[1]);
+    var last=new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return p[0]+"-"+p[1]+"-"+String(last).padStart(2,"0");
+  }
+
+function App(){
     var h = React.createElement;
     var _db=React.useState(loadDb),db=_db[0],setDb=_db[1];
     var _sess=React.useState(function(){try{return JSON.parse(sessionStorage.getItem(SESS_KEY));}catch(e){return null;}}),sess=_sess[0],setSess=_sess[1];
@@ -1204,12 +1223,14 @@ function LeafletMaritimeMap(props){
     var _wlDateTo=React.useState(""),wlDateTo=_wlDateTo[0],setWlDateTo=_wlDateTo[1];
     var _wlTrendFilter=React.useState("all"),wlTrendFilter=_wlTrendFilter[0],setWlTrendFilter=_wlTrendFilter[1];
     var _wlMaxSeries=React.useState(6),wlMaxSeries=_wlMaxSeries[0],setWlMaxSeries=_wlMaxSeries[1];
-    var _repDate=React.useState("2026-11-30"),repDate=_repDate[0],setRepDate=_repDate[1];
-    var _repFrom=React.useState("2026-11-01"),repFrom=_repFrom[0],setRepFrom=_repFrom[1];
-    var _repTo=React.useState("2026-12-31"),repTo=_repTo[0],setRepTo=_repTo[1];
+    var _todayInit=todayKyivStr();
+    var _monthInit=monthKeyFromDateStr(_todayInit);
+    var _repDate=React.useState(_todayInit),repDate=_repDate[0],setRepDate=_repDate[1];
+    var _repFrom=React.useState(monthStartStr(_monthInit)),repFrom=_repFrom[0],setRepFrom=_repFrom[1];
+    var _repTo=React.useState(monthEndStr(_monthInit)),repTo=_repTo[0],setRepTo=_repTo[1];
     var _repEnt=React.useState("all"),repEnt=_repEnt[0],setRepEnt=_repEnt[1];
-    var _calMonth=React.useState("2026-11"),calMonth=_calMonth[0],setCalMonth=_calMonth[1];
-        var _calDay=React.useState("2026-11-30"),calDay=_calDay[0],setCalDay=_calDay[1];
+    var _calMonth=React.useState(_monthInit),calMonth=_calMonth[0],setCalMonth=_calMonth[1];
+    var _calDay=React.useState(_todayInit),calDay=_calDay[0],setCalDay=_calDay[1];
         var _calEnt=React.useState("all"),calEnt=_calEnt[0],setCalEnt=_calEnt[1];
     var _pass=React.useState(""),pass=_pass[0],setPass=_pass[1];
     var _mode=React.useState("admin"),mode=_mode[0],setMode=_mode[1];
