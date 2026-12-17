@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Ops-Reporting — Система оперативної звітності морського та внутрішнього водного транспорту">
-<meta name="theme-color" content="#0f2744">
+<meta name="theme-color" content="#0f766e">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("ps_theme")||"brand"}catch(e){document.documentElement.dataset.theme="brand"}</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚓</text></svg>">
 <title>Ops-Reporting — Оперативна аналітика МПРС та АМПУ</title>
@@ -209,6 +209,63 @@ input:focus,select:focus,textarea:focus{
 @keyframes pulseRing{0%{r:7;opacity:.85}100%{r:17;opacity:0}}.pulse-ring{animation:pulseRing 1.8s ease-out infinite}
 @keyframes gisPulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.1);opacity:0}}.gis-pulse{width:22px;height:22px;border-radius:50%;border:2.5px solid #dc2626;background:rgba(220,38,38,.25);animation:gisPulse 1.6s ease-out infinite}
 [data-theme=dark] .leaflet-tile-pane{filter:invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%)}
+/* ===== Стиль тема «brand» — палітра як у ЄІС ДМВВТ (бірюзові акценти, світлий фон) =====
+   Темна службова смуга #134e4a, фон #f1f5f5, кнопки #0f766e, текст #1f2937, границі #d5e0e0.
+   Усі правила прив'язані до [data-theme=brand]: світла та темна теми не змінюються. */
+html[data-theme=brand]{
+  --navy:#0f766e;--navy-light:#0f766e;--navy-mid:#134e4a;--deep:#134e4a;
+  --accent:#0f766e;--accent-hover:#115e59;--accent-soft:rgba(15,118,110,.10);
+  --gold:#0f766e;--sea:#0f766e;--success:#067647;--warning:#b45309;--danger:#b91c1c;
+  --bg:#f1f5f5;--bg-body:#f1f5f5;--bg-card:#ffffff;--bg-muted:#e6f2f1;--card:#ffffff;
+  --text:#1f2937;--text-primary:#1f2937;--text-secondary:#333333;--text-muted:#4b5563;--muted:#4b5563;
+  --bd:#d5e0e0;--border:#d5e0e0;--border-subtle:#d5e0e0;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.05);--shadow-md:0 2px 8px rgba(0,0,0,.08);--shadow-lg:0 6px 16px rgba(0,0,0,.10);
+  --radius-sm:4px;--radius-md:6px;--radius-lg:8px;--radius-xl:8px;
+}
+html[data-theme=brand] body{background:#f1f5f5;color:#1f2937}
+/* Шапка: верхня смуга темна, нижній рядок світлий */
+html[data-theme=brand] #siteHeader{background:#f1f5f5!important;color:#1f2937;box-shadow:none!important;border-bottom:1px solid #d5e0e0!important}
+html[data-theme=brand] #siteHeader > div:first-child{background:#134e4a!important}
+html[data-theme=brand] #siteHeader > div:first-child *{color:#ffffff!important}
+html[data-theme=brand] #siteHeader > div:nth-child(2) button{background:#ffffff!important;color:#1f2937!important;border:0}
+html[data-theme=brand] #siteHeader > div:nth-child(2) button:hover{background:#e6f2f1!important}
+html[data-theme=brand] #siteHeader span[role=group]{border-color:#d5e0e0!important;background:#ffffff}
+html[data-theme=brand] #themeGroup [aria-pressed=true]{background:#0f766e!important;color:#ffffff!important}
+html[data-theme=brand] .bg-\[\#14375f\]{background-color:#134e4a!important;color:#ffffff!important;border-color:#134e4a!important}
+html[data-theme=brand] .border-\[\#c59b27\]\/80,html[data-theme=brand] .border-\[\#c59b27\]\/50{border-color:#0f766e!important}
+html[data-theme=brand] #exportZipBtn,html[data-theme=brand] #authActionBtn{background:#0f766e!important;color:#ffffff!important;border:0}
+html[data-theme=brand] #exportZipBtn:hover,html[data-theme=brand] #authActionBtn:hover{background:#115e59!important}
+/* Герой: світлий блок без градієнтів і без синього */
+html[data-theme=brand] .hero{background:#f1f5f5!important;background-image:none!important;color:#1f2937}
+html[data-theme=brand] .hero .text-white,html[data-theme=brand] .hero .text-sky-100,html[data-theme=brand] .hero .text-sky-200,html[data-theme=brand] .hero .text-sky-300{color:#333333!important}
+html[data-theme=brand] .hero .text-\[\#f3d06b\]{color:#0f766e!important}
+html[data-theme=brand] .hero .wave{display:none}
+html[data-theme=brand] .kpi-card{background:#ffffff;border:1px solid #d5e0e0;color:#1f2937}
+html[data-theme=brand] .kpi-card:hover{border-color:#0f766e;background:#ffffff;box-shadow:var(--shadow-md)}
+/* Кольори акцентів: золото і синє → графітово-чорний */
+html[data-theme=brand] .text-\[\#f3d06b\]{color:#0f766e!important}
+html[data-theme=brand] .border-\[\#c59b27\],html[data-theme=brand] .hover\:border-\[\#c59b27\]:hover,html[data-theme=brand] .border-l-4.border-\[\#c59b27\]{border-color:#0f766e!important}
+html[data-theme=brand] .ring-\[\#c59b27\],html[data-theme=brand] .ring-\[\#0284c7\]{--tw-ring-color:#0f766e!important}
+html[data-theme=brand] .bg-\[\#c59b27\]{background-color:#0f766e!important;color:#ffffff!important}
+html[data-theme=brand] .text-\[\#0a1c33\]{color:#ffffff!important}
+html[data-theme=brand] .bg-\[\#0f2744\],html[data-theme=brand] .bg-\[\#0a1c33\],html[data-theme=brand] .bg-\[\#12355b\],html[data-theme=brand] .bg-\[\#1a3a5c\],html[data-theme=brand] .bg-\[\#0284c7\]{background-color:#0f766e!important}
+html[data-theme=brand] .hover\:bg-\[\#12355b\]:hover,html[data-theme=brand] .hover\:bg-\[\#0f2744\]:hover{background-color:#115e59!important}
+html[data-theme=brand] .text-\[\#0f2744\]{color:#1f2937!important}
+html[data-theme=brand] .text-\[\#0f3d6e\],html[data-theme=brand] .text-\[\#0284c7\]{color:#0f766e!important}
+html[data-theme=brand] .border-\[\#0284c7\],html[data-theme=brand] .border-\[\#0f2744\]{border-color:#0f766e!important}
+html[data-theme=brand] table thead,html[data-theme=brand] thead.bg-slate-100,html[data-theme=brand] thead.sticky{background:#0f766e!important;color:#ffffff!important}
+html[data-theme=brand] input:focus,html[data-theme=brand] select:focus,html[data-theme=brand] textarea:focus{border-color:#0f766e!important;box-shadow:0 0 0 .2rem rgba(15,118,110,.18)!important}
+html[data-theme=brand] .text-slate-400{color:#4b5563!important}
+html[data-theme=brand] .text-slate-500{color:#4b5563!important}
+html[data-theme=brand] .text-sky-500,html[data-theme=brand] .text-sky-600,html[data-theme=brand] .text-sky-700{color:#0f766e!important}
+html[data-theme=brand] .card{background:#ffffff;border-color:#d5e0e0;border-radius:8px;box-shadow:var(--shadow-sm)}
+html[data-theme=brand] .card-click:hover{border-color:#0f766e;box-shadow:var(--shadow-md)}
+html[data-theme=brand] .port-lbl{border-color:#d5e0e0}
+/* Футер: темна підкладка, світлий текст */
+html[data-theme=brand] #siteFooter{background:#134e4a!important;color:#e5f2f0!important;border-top:3px solid #0f766e!important;box-shadow:none!important}
+/* Підзаголовок героя: завжди темний текст на світлому фоні */
+html[data-theme=brand] #heroSub,html[data-theme=brand] .hero p{color:#334155!important;opacity:1!important}
+html[data-theme=brand] .hero h1{color:#0f172a!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -259,7 +316,7 @@ input:focus,select:focus,textarea:focus{
 
 <main id="appRoot" class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1"></main>
 
-<footer id="siteFooter" class="bg-[#0f2744] text-slate-200 text-xs border-t-2 border-[#c59b27] py-3 px-4 text-center sticky bottom-0 z-40">
+<footer id="siteFooter" class="bg-[#0f2744] text-slate-200 text-xs border-t-2 border-[#c59b27] py-3 px-4 text-center">
   © 2026 Усі права захищено. Міністерство з відновлення, інфраструктури та транспорту України | Департамент морського та внутрішнього водного транспорту
 </footer>
 
