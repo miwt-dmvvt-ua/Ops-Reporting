@@ -290,7 +290,24 @@ input:focus,select:focus,textarea:focus{
   var ADMIN_PASS_HASH = hashStr("46amimop");
 
   function getSbConfig(){ try{var s=JSON.parse(localStorage.getItem(SB_CFG_KEY)||"null");if(s&&s.url&&s.key)return s;}catch(e){} return {url:NEXT_PUBLIC_SUPABASE_URL,key:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}; }
-  function getSupabaseClient(){ var c=getSbConfig(); if(!c||!c.url||!c.key||!window.supabase||!window.supabase.createClient)return null; return window.supabase.createClient(c.url,c.key,{db:{schema:SUPABASE_SCHEMA}}); }
+  function getSupabaseClient(){
+    var c=getSbConfig();
+    if(!c||!c.url||!c.key||!window.supabase||!window.supabase.createClient)return null;
+    try{
+      if(window.__opsSbClient && window.__opsSbClientUrl===c.url && window.__opsSbClientKey===c.key && window.__opsSbSchema===SUPABASE_SCHEMA){
+        return window.__opsSbClient;
+      }
+    }catch(e){}
+    var client=window.supabase.createClient(c.url,c.key,{
+      db:{schema:SUPABASE_SCHEMA},
+      auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"ops-reporting-auth"}
+    });
+    window.__opsSbClient=client;
+    window.__opsSbClientUrl=c.url;
+    window.__opsSbClientKey=c.key;
+    window.__opsSbSchema=SUPABASE_SCHEMA;
+    return client;
+  }
 
   function loadDb(){ try{var r=localStorage.getItem(DB_KEY);if(r){var p=JSON.parse(r);if(p&&Array.isArray(p.reports))return p;}}catch(e){} var init={adminPass:ADMIN_PASS_HASH,enterprises:seed.enterprises.map(function(e){return Object.assign({},e,{pass:null,formSchema:null});}),reports:seed.reports}; localStorage.setItem(DB_KEY,JSON.stringify(init)); return init; }
   function saveDb(d){ localStorage.setItem(DB_KEY, JSON.stringify(d)); }
@@ -1403,8 +1420,16 @@ React.useEffect(function(){syncFromSupabase();},[]);
         // лише запис ТОГО Ж ВИДУ (інакше Л за дату, на яку вже є звичайний бюлетень, відхиляється як «дублікат»).
         var dupQ=await sb.from("operational_reports").select("id,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(50);
         if(dupQ.error) throw dupQ.error;
-        var dupSame=(dupQ.data||[]).filter(function(x){return Boolean(x.raw_payload&&x.raw_payload.iceBulletin)===isIceRep;});
-        if(dupSame.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupSame[0].id+").");
+        var dupAny=(dupQ.data||[]);
+        var dupSame=dupAny.filter(function(x){return Boolean(x.raw_payload&&x.raw_payload.iceBulletin)===isIceRep;});
+        if(dupSame.length) throw new Error("Дублікат у Supabase: звіт за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupSame[0].id+"). Для правок — «✏️ Коригувати».");
+        // Унікальний індекс БД (enterprise+type+date+time) не розрізняє Л-1 і звичайний АМПУ —
+        // якщо слот зайнятий іншим видом звіту, не б'ємося в 409, а пояснюємо користувачу.
+        if(dupAny.length){
+          var other=dupAny[0];
+          var otherIce=Boolean(other.raw_payload&&other.raw_payload.iceBulletin);
+          throw new Error("Слот "+rep.reportDate+" "+rep.reportTime+" уже зайнятий "+(otherIce?"льодовим Л-1":"бюлетенем АМПУ")+" (ID #"+other.id+"). Змініть час звіту (напр. 06:01) або коригуйте наявний запис.");
+        }
         if(rep.sourceFilename){
           var fQ=await sb.from("operational_reports").select("id,report_date,report_time,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
           if(fQ.data&&fQ.data.length){
@@ -1422,7 +1447,14 @@ React.useEffect(function(){syncFromSupabase();},[]);
         security_incidents:(rep.securityIncidents||[]).map(function(x){return{port_or_area:x.portOrArea,incident_time:x.incidentTime,category:x.category,severity:x.severity,description:x.description,resolution:x.resolution,casualties:x.casualties||0};})
       };
       var saved=await sb.rpc("save_operational_report",{p_report:payload,p_is_update:Boolean(isUpdate),p_children:children});
-      if(saved.error)throw new Error("Транзакційне збереження не виконано. Перевірте застосування supabase/001_ops_reporting_v2.sql: "+saved.error.message);
+      if(saved.error){
+        var em=String(saved.error.message||saved.error.details||saved.error.hint||saved.error||"");
+        var code=String(saved.error.code||"");
+        if(code==="23505"||/duplicate|unique|uq_ops_rep|409/i.test(em)){
+          throw new Error("Дублікат у базі (унікальний слот дати/часу звіту). Звіт за цю дату й час уже існує. Відкрийте реєстр і натисніть «✏️ Коригувати», або змініть час звіту. Деталі: "+em);
+        }
+        throw new Error("Транзакційне збереження не виконано. Перевірте застосування supabase/schema.sql (save_operational_report). "+em);
+      }
       var savedId=saved.data&&saved.data.id?saved.data.id:(saved.data&&saved.data[0]&&saved.data[0].id);
       if(!savedId)throw new Error("Сервер не повернув ідентифікатор збереженого звіту.");
       return{savedToSb:true,report:Object.assign({},rep,{id:savedId})};
