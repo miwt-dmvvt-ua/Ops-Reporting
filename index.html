@@ -1717,6 +1717,156 @@ body:has(.ops-login-shell) .ops-login-status-pill{
   }
 }
 
+
+/* === OPS WORKSPACE FULL-WIDTH, STICKY FOOTER & CONTRAST FIX === */
+:root {
+  --ops-bg-page: #f3f7f7;
+  --ops-surface: #ffffff;
+  --ops-surface-alt: #f8fbfb;
+  --ops-border: #cbd5e1;
+  --ops-text-main: #0f172a;
+  --ops-text-muted: #334155;
+  --ops-text-subtle: #475569;
+  --ops-accent: #0f766e;
+  --ops-accent-strong: #115e59;
+}
+
+html[data-theme="dark"] {
+  --ops-bg-page: #070d19;
+  --ops-surface: #0b1324;
+  --ops-surface-alt: #111c33;
+  --ops-border: #243247;
+  --ops-text-main: #f1f5f9;
+  --ops-text-muted: #cbd5e1;
+  --ops-text-subtle: #94a3b8;
+  --ops-accent: #14b8a6;
+  --ops-accent-strong: #2dd4bf;
+}
+
+/* Базова колонка сторінки для коректного притискання футера */
+body:not(:has(.ops-login-shell)) {
+  min-height: 100dvh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-x: hidden !important;
+  background-color: var(--ops-bg-page) !important;
+  color: var(--ops-text-main) !important;
+}
+
+/* Повна робоча ширина після входу (прибираємо бічні порожнини) */
+body:not(:has(.ops-login-shell)) #appRoot,
+body:not(:has(.ops-login-shell)) .ops-shell,
+body:not(:has(.ops-login-shell)) .ops-main,
+body:not(:has(.ops-login-shell)) .ops-container,
+body:not(:has(.ops-login-shell)) .container,
+body:not(:has(.ops-login-shell)) main {
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body:not(:has(.ops-login-shell)) #appRoot {
+  flex: 1 0 auto !important;
+  padding: clamp(10px, 1.4vw, 18px) clamp(12px, 1.8vw, 28px) clamp(20px, 2.4vw, 32px) !important;
+}
+
+/* Футер завжди внизу робочого екрана */
+body:not(:has(.ops-login-shell)) #siteFooter {
+  flex: 0 0 auto !important;
+  margin-top: auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+  z-index: 30;
+}
+
+/* Контрастність карток, панелей і текстів у робочому режимі */
+body:not(:has(.ops-login-shell)) .card,
+body:not(:has(.ops-login-shell)) .panel,
+body:not(:has(.ops-login-shell)) .ops-card,
+body:not(:has(.ops-login-shell)) .ops-panel,
+body:not(:has(.ops-login-shell)) .kpi-card,
+body:not(:has(.ops-login-shell)) .box {
+  background-color: var(--ops-surface) !important;
+  border-color: var(--ops-border) !important;
+  color: var(--ops-text-main) !important;
+}
+
+body:not(:has(.ops-login-shell)) h1,
+body:not(:has(.ops-login-shell)) h2,
+body:not(:has(.ops-login-shell)) h3,
+body:not(:has(.ops-login-shell)) h4,
+body:not(:has(.ops-login-shell)) .kpi-value,
+body:not(:has(.ops-login-shell)) strong {
+  color: var(--ops-text-main) !important;
+}
+
+body:not(:has(.ops-login-shell)) p,
+body:not(:has(.ops-login-shell)) .muted,
+body:not(:has(.ops-login-shell)) .subtitle,
+body:not(:has(.ops-login-shell)) .lead,
+body:not(:has(.ops-login-shell)) .meta,
+body:not(:has(.ops-login-shell)) .hint,
+body:not(:has(.ops-login-shell)) small,
+body:not(:has(.ops-login-shell)) label {
+  color: var(--ops-text-muted) !important;
+}
+
+/* Підвищення читабельності вкладок, чіпів і кнопок */
+body:not(:has(.ops-login-shell)) .tab,
+body:not(:has(.ops-login-shell)) .nav-tab,
+body:not(:has(.ops-login-shell)) [role="tab"] {
+  color: var(--ops-text-muted) !important;
+  background-color: var(--ops-surface-alt) !important;
+  border-color: var(--ops-border) !important;
+}
+
+body:not(:has(.ops-login-shell)) .tab.is-active,
+body:not(:has(.ops-login-shell)) .tab.active,
+body:not(:has(.ops-login-shell)) [role="tab"][aria-selected="true"] {
+  color: #ffffff !important;
+  background-color: var(--ops-accent) !important;
+  border-color: var(--ops-accent) !important;
+}
+
+/* Поля вводу, селекти й таблиці */
+body:not(:has(.ops-login-shell)) input,
+body:not(:has(.ops-login-shell)) select,
+body:not(:has(.ops-login-shell)) textarea {
+  background-color: var(--ops-surface) !important;
+  color: var(--ops-text-main) !important;
+  border-color: var(--ops-border) !important;
+}
+
+body:not(:has(.ops-login-shell)) table,
+body:not(:has(.ops-login-shell)) th,
+body:not(:has(.ops-login-shell)) td {
+  border-color: var(--ops-border) !important;
+  color: var(--ops-text-main) !important;
+}
+
+body:not(:has(.ops-login-shell)) th {
+  background-color: var(--ops-surface-alt) !important;
+  color: var(--ops-text-muted) !important;
+}
+
+/* Захист від злиття світлих бейджів/статусів */
+body:not(:has(.ops-login-shell)) .badge,
+body:not(:has(.ops-login-shell)) .chip,
+body:not(:has(.ops-login-shell)) .pill,
+body:not(:has(.ops-login-shell)) .status-pill {
+  color: var(--ops-text-main) !important;
+}
+
+/* Мобільна адаптація робочого простору */
+@media (max-width: 768px) {
+  body:not(:has(.ops-login-shell)) #appRoot {
+    padding: 8px 8px max(20px, env(safe-area-inset-bottom)) !important;
+  }
+}
+/* === END OPS WORKSPACE FIX === */
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
