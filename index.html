@@ -331,6 +331,40 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
 [data-theme=dark] .ops-tab{color:#cbd5e1}
 [data-theme=dark] .ops-tab:hover,[data-theme=dark] .ops-tab.is-active{color:#fff;background:#0f172a}
 [data-theme=dark] .ops-sync-pill{background:#0f172a;border-color:#1e293b;color:#94a3b8}
+.ops-login-hero{
+  background:linear-gradient(135deg,#0f2744 0%,#1a3a5c 60%,#1e466e 100%);
+  color:#ffffff;border-radius:14px;padding:1.6rem 1.75rem;
+  box-shadow:0 8px 24px rgba(15,39,68,.18);border:1px solid rgba(255,255,255,.1);
+}
+html[data-theme=brand] .ops-login-hero{
+  background:linear-gradient(135deg,#0d423b 0%,#134e4a 55%,#0f766e 100%)!important;
+  box-shadow:0 8px 24px rgba(19,78,74,.20);
+}
+[data-theme=dark] .ops-login-hero{
+  background:linear-gradient(135deg,#061326 0%,#0b1e38 60%,#102b4d 100%)!important;
+  border-color:#1e293b;
+}
+.ops-login-glass{
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);
+  border-radius:10px;padding:.75rem .85rem;backdrop-filter:blur(6px);
+}
+.ops-login-emblem{
+  width:116px;height:116px;border-radius:16px;display:grid;place-items:center;flex-shrink:0;
+  background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.03));
+  border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 20px rgba(0,0,0,.22);
+}
+.ops-step-badge{
+  width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:.74rem;font-weight:800;flex-shrink:0;color:#fff;background:var(--navy);
+}
+[data-theme=dark] .ops-step-badge{background:#0284c7}
+.ops-login-schedule{
+  background:#0f172a;color:#f8fafc;border-radius:10px;padding:.7rem .95rem;
+  border:1px solid #1e293b;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;
+}
+.ops-sched-pill{
+  display:inline-block;padding:.12rem .45rem;border-radius:5px;font-size:.7rem;font-weight:700;
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -1357,6 +1391,8 @@ function App(){
     var _mode=React.useState("admin"),mode=_mode[0],setMode=_mode[1];
     var _entCode=React.useState(db.enterprises[0]?.code||"MPRS"),entCode=_entCode[0],setEntCode=_entCode[1];
     var _err=React.useState(""),err=_err[0],setErr=_err[1];
+    var _showLoginPass=React.useState(false),showLoginPass=_showLoginPass[0],setShowLoginPass=_showLoginPass[1];
+    var _loginInfoIdx=React.useState(null),loginInfoIdx=_loginInfoIdx[0],setLoginInfoIdx=_loginInfoIdx[1];
     var _pdfMsg=React.useState(""),pdfMsg=_pdfMsg[0],setPdfMsg=_pdfMsg[1];
     var _syncStatus=React.useState("Підключення до Supabase..."),syncStatus=_syncStatus[0],setSyncStatus=_syncStatus[1];
     var _newEntPass=React.useState({}),newEntPass=_newEntPass[0],setNewEntPass=_newEntPass[1];
@@ -1599,46 +1635,154 @@ React.useEffect(function(){syncFromSupabase();},[]);
     }
 
     if(!sess){
-      return h("div",{id:"tabPanel",className:"mx-auto w-full flex items-center justify-center py-6",style:{maxWidth:"920px",minHeight:"calc(100vh - 220px)"}},
-        h("div",{className:"w-full card overflow-hidden grid md:grid-cols-2"},
-          h("div",{className:"bg-[#0f2744] text-white p-6 flex flex-col justify-between gap-6",style:{padding:"2rem"}},
-            h("div",{className:"space-y-3"},
-              h("div",{className:"inline-flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold px-3 py-1 rounded-full bg-white/10 border border-white/10",style:{color:"#ffffff"}},"⚓ Ops-Reporting · Аналітичний центр"),
-              h("h2",{className:"text-xl sm:text-2xl font-extrabold leading-tight",style:{color:"#ffffff"}},"Оперативний облік звітів від ДП"),
-              h("p",{className:"text-xs sm:text-sm leading-relaxed",style:{color:"rgba(255,255,255,0.85)"}},"Консолідована система збору, розпізнавання та аналізу оперативної звітності підприємств морського та внутрішнього водного транспорту.")
+      var loginFeatures=[
+        ["📄","Авторозпізнавання","Парсинг PDF і Word-звітів КП «МПРС», бюлетенів ДП «АМПУ» та льодових Л-1…Л-N."],
+        ["❄","Канали та льодовий стан","Контроль судноплавних шляхів, рівнів води, вітрових ризиків і прогнозу погоди."],
+        ["📊","Аналітика та GIS-карта","Інтерактивна карта портів, динаміка KPI за період та вивантаження довідок у Word."],
+        ["🛡","Захищений доступ","Розмежування прав підприємств і адміністратора, журнал аудиту дій у системі."]
+      ];
+      var loginSteps=[
+        ["1","Увійдіть","Оберіть підприємство або режим адміністратора та введіть пароль доступу. Усі дії фіксуються в журналі аудиту."],
+        ["2","Подайте оперативний звіт","Завантажте файл PDF / Word (.docx, .doc) або заповніть форму вручну за затвердженим шаблоном."],
+        ["3","Автоматичний контроль","Система перевіряє дату/час, розбирає порти, канали, інциденти та виключає дублювання записів."],
+        ["4","Карта, тренди та Word","Оновлені дані миттєво відображаються на GIS-карті, у графіках KPI та готові до експорту в .docx."]
+      ];
+      var loginInfos=[
+        ["📋","Порядок подання звітності","КП «МПРС» подає добові відомості станом на 08:00; ДП «АМПУ» — оперативний бюлетень та льодовий звіт (форма Л) станом на 06:00 у форматах PDF або DOCX."],
+        ["📘","Інструкція користувача","У вкладці «Подати звіт» перетягніть файли в зону завантаження. Для виправлення вже поданого звіту відкрийте «Реєстр» → «✏️ Коригувати»."],
+        ["🎧","Контакти технічної підтримки","Супровід: Департамент морського та внутрішнього водного транспорту. Для отримання або зміни пароля підприємства зверніться до адміністратора системи."]
+      ];
+      var doLogin=function(){
+        setErr("");
+        if(mode==="admin"){
+          if(!isAdminPassword(pass)){setErr("Невірний пароль адміністратора (допустимо 2101–2110)");return;}
+          var s2={role:"admin",enterpriseId:null};
+          sessionStorage.setItem(SESS_KEY,JSON.stringify(s2));
+          setSess(s2); setPass(""); return;
+        }
+        var ent=db.enterprises.find(function(e){return e.code===entCode;});
+        if(!ent||!ent.pass){setErr("Пароль підприємства ще не призначено адміністратором.");return;}
+        if(hashStr(pass.trim())!==ent.pass){setErr("Невірний пароль підприємства.");return;}
+        var s3={role:"enterprise",enterpriseId:ent.id};
+        sessionStorage.setItem(SESS_KEY,JSON.stringify(s3));
+        setSess(s3); setPass("");
+      };
+      return h("div",{id:"tabPanel",className:"mx-auto w-full space-y-4 py-2",style:{maxWidth:"1240px"}},
+        /* 1. Hero-банер */
+        h("div",{className:"ops-login-hero space-y-4"},
+          h("div",{className:"flex flex-wrap items-center justify-between gap-4"},
+            h("div",{className:"space-y-1.5 flex-1",style:{minWidth:"260px"}},
+              h("div",{className:"text-[10px] uppercase tracking-widest font-bold",style:{color:"rgba(255,255,255,0.78)"}},"ЄДИНА ІНФОРМАЦІЙНА СИСТЕМА · ДМВВТ"),
+              h("h2",{className:"text-xl sm:text-2xl font-extrabold leading-tight",style:{color:"#ffffff"}},"Система оперативної звітності (Ops-Reporting)"),
+              h("p",{className:"text-xs sm:text-sm max-w-2xl",style:{color:"rgba(255,255,255,0.88)"}},"Щоденне подання та аналітика оперативної інформації підприємствами галузі — зручно, захищено, з автоматичним розпізнаванням звітів.")
             ),
-            h("div",{className:"space-y-2 pt-4 text-xs",style:{borderTop:"1px solid rgba(255,255,255,0.18)",color:"rgba(255,255,255,0.9)"}},
-              h("div",null,"• Оперативні зведення ДП «АМПУ» та КП «МПРС»"),
-              h("div",null,"• Моніторинг судноплавних каналів і льодової обстановки"),
-              h("div",null,"• GIS-карта портів, аналітика та довідки у Word")
+            h("div",{className:"ops-login-emblem hidden sm:grid"},
+              h("svg",{viewBox:"0 0 64 64",width:62,height:62,fill:"none",stroke:"#ffffff",strokeWidth:2.6,strokeLinecap:"round",strokeLinejoin:"round"},
+                h("circle",{cx:32,cy:15,r:4.5}),
+                h("path",{d:"M32 19.5V52M22 28h20M13 36c0 10.5 8.5 17 19 17s19-6.5 19-17M9 36h8M47 36h8"})
+              )
             )
           ),
-          h("div",{className:"bg-white p-6 flex flex-col justify-center space-y-5",style:{padding:"2rem"}},
-            h("div",{className:"space-y-1"},
-              h("h3",{className:"text-lg font-extrabold text-[#0f2744]"},"Авторизація"),
-              h("p",{className:"text-xs text-slate-500"},"Оберіть роль та введіть пароль для входу в систему")
-            ),
-            h("div",{className:"grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-semibold"},
-              h("button",{type:"button",onClick:function(){setMode("admin");setErr("");},className:"py-2 rounded transition "+(mode==="admin"?"bg-white shadow font-bold text-[#0f2744]":"text-slate-600 hover:bg-slate-200")},"Адміністратор"),
-              h("button",{type:"button",onClick:function(){setMode("enterprise");setErr("");},className:"py-2 rounded transition "+(mode==="enterprise"?"bg-white shadow font-bold text-[#0f2744]":"text-slate-600 hover:bg-slate-200")},"Підприємство")
-            ),
-            h("div",{className:"space-y-3"},
+          h("div",{className:"grid sm:grid-cols-2 lg:grid-cols-4 gap-3"},
+            loginFeatures.map(function(f,i){
+              return h("div",{key:i,className:"ops-login-glass space-y-1"},
+                h("div",{className:"flex items-center gap-1.5 text-xs font-bold",style:{color:"#ffffff"}},h("span",null,f[0]),h("span",null,f[1])),
+                h("p",{className:"text-[11px] leading-relaxed",style:{color:"rgba(255,255,255,0.82)"}},f[2])
+              );
+            })
+          )
+        ),
+
+        /* 2. Як це працює */
+        h("div",{className:"card p-4 sm:p-5 space-y-3"},
+          h("div",{className:"text-sm font-extrabold text-[#0f2744]"},"Як це працює"),
+          h("div",{className:"grid sm:grid-cols-2 lg:grid-cols-4 gap-3"},
+            loginSteps.map(function(st){
+              return h("div",{key:st[0],className:"p-3.5 rounded-xl border bg-slate-50/70 space-y-1.5"},
+                h("div",{className:"flex items-center gap-2"},
+                  h("span",{className:"ops-step-badge"},st[0]),
+                  h("span",{className:"text-xs font-extrabold text-[#0f2744]"},st[1])
+                ),
+                h("p",{className:"text-[11px] text-slate-600 leading-relaxed"},st[2])
+              );
+            })
+          )
+        ),
+
+        /* 3. Нижній блок: Авторизація + Інформація для підприємств */
+        h("div",{className:"grid lg:grid-cols-2 gap-4 items-stretch"},
+          h("div",{className:"card p-5 sm:p-6 flex flex-col justify-between space-y-4"},
+            h("div",{className:"space-y-4"},
+              h("div",{className:"flex items-center gap-2.5 pb-3 border-b"},
+                h("div",{className:"w-9 h-9 rounded-lg bg-slate-100 border grid place-items-center text-base shrink-0"},"🔐"),
+                h("div",null,
+                  h("h3",{className:"text-sm font-extrabold text-[#0f2744]"},"Авторизація в системі"),
+                  h("p",{className:"text-[11px] text-slate-500"},"Оберіть роль та введіть секретний код доступу")
+                )
+              ),
+              h("div",{className:"grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-semibold"},
+                h("button",{type:"button",onClick:function(){setMode("enterprise");setErr("");},className:"py-1.5 rounded transition "+(mode==="enterprise"?"bg-white shadow font-bold text-[#0f2744]":"text-slate-600 hover:bg-slate-200")},"Підприємство"),
+                h("button",{type:"button",onClick:function(){setMode("admin");setErr("");},className:"py-1.5 rounded transition "+(mode==="admin"?"bg-white shadow font-bold text-[#0f2744]":"text-slate-600 hover:bg-slate-200")},"Адміністратор")
+              ),
               mode==="enterprise"&&h("div",{className:"space-y-1"},
-                h("label",{className:"block text-[11px] font-bold uppercase text-slate-500"},"Підприємство"),
+                h("label",{className:"block text-xs font-semibold text-slate-700"},"Ваше підприємство"),
                 h("select",{value:entCode,onChange:function(e){setEntCode(e.target.value);},className:"w-full px-3 py-2 border rounded-lg text-sm"},db.enterprises.map(function(e){return h("option",{key:e.code,value:e.code},e.shortName+" ("+e.code+")");}))
               ),
               h("div",{className:"space-y-1"},
-                h("label",{className:"block text-[11px] font-bold uppercase text-slate-500"},"Пароль доступу"),
-                h("input",{type:"password",value:pass,onChange:function(e){setPass(e.target.value);},onKeyDown:function(e){if(e.key==="Enter")$("loginSubmitBtn")?.click();},placeholder:"Введіть пароль",autoComplete:"current-password",className:"w-full px-3 py-2.5 border rounded-lg text-sm"})
+                h("label",{className:"block text-xs font-semibold text-slate-700"},"Секретний код (пароль)"),
+                h("div",{className:"flex gap-1.5 items-center"},
+                  h("input",{type:showLoginPass?"text":"password",value:pass,onChange:function(e){setPass(e.target.value);},onKeyDown:function(e){if(e.key==="Enter")$("loginSubmitBtn")?.click();},placeholder:"Введіть пароль...",autoComplete:"current-password",className:"flex-1 px-3 py-2 border rounded-lg text-sm"}),
+                  h("button",{type:"button",title:showLoginPass?"Приховати пароль":"Показати пароль",onClick:function(){setShowLoginPass(function(v){return !v;});},className:"px-2.5 py-2 border rounded-lg text-xs text-slate-600 hover:bg-slate-50"},showLoginPass?"🙈":"👁")
+                )
+              ),
+              err&&h("div",{className:"p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700 font-semibold"},err),
+              h("div",{className:"flex flex-wrap items-center justify-between gap-2"},
+                h("button",{id:"loginSubmitBtn",type:"button",onClick:doLogin,className:"px-5 py-2.5 rounded-lg bg-[#0f2744] text-white text-xs sm:text-sm font-bold hover:bg-[#12355b]"},"↪ Увійти в систему"),
+                h("span",{className:"text-[11px] text-slate-500"},"Захищений сеанс браузера")
               )
             ),
-            err&&h("div",{className:"p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700 font-semibold"},err),
-            h("button",{id:"loginSubmitBtn",type:"button",onClick:function(){
-              setErr("");
-              if(mode==="admin"){if(!isAdminPassword(pass)){setErr("Невірний пароль адміністратора (допустимо 2101–2110)");return;}var s2={role:"admin",enterpriseId:null};sessionStorage.setItem(SESS_KEY,JSON.stringify(s2));setSess(s2);setPass("");return;}
-              var ent=db.enterprises.find(function(e){return e.code===entCode;});if(!ent||!ent.pass){setErr("Пароль підприємства ще не призначено адміністратором.");return;}if(hashStr(pass.trim())!==ent.pass){setErr("Невірний пароль підприємства.");return;}var s3={role:"enterprise",enterpriseId:ent.id};sessionStorage.setItem(SESS_KEY,JSON.stringify(s3));setSess(s3);setPass("");
-            },className:"w-full py-2.5 rounded-lg bg-[#0f2744] text-white text-sm font-bold hover:bg-[#12355b]"},"Увійти в систему →"),
-            h("div",{className:"text-[11px] text-slate-400 text-center pt-1 border-t"},"Доступ надається уповноваженим користувачам")
+            h("div",{className:"pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs"},
+              h("button",{type:"button",onClick:function(){setMode(mode==="admin"?"enterprise":"admin");setErr("");},className:"font-semibold text-[#0284c7] hover:underline"},mode==="admin"?"⚓ Перейти до входу підприємства":"🛡 Вхід для адміністратора системи"),
+              h("span",{className:"text-[11px] text-slate-400"},"ДМВВТ · 2026")
+            )
+          ),
+
+          h("div",{className:"card p-5 sm:p-6 flex flex-col justify-between space-y-4"},
+            h("div",{className:"space-y-3"},
+              h("h3",{className:"text-sm font-extrabold text-[#0f2744]"},"Інформація для підприємств"),
+              h("div",{className:"space-y-2"},
+                loginInfos.map(function(info,idx){
+                  var isOpen = loginInfoIdx===idx;
+                  return h("div",{key:idx,className:"rounded-xl border bg-slate-50/60 overflow-hidden"},
+                    h("button",{type:"button",onClick:function(){setLoginInfoIdx(isOpen?null:idx);},className:"w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-bold text-[#0f2744] hover:bg-slate-100"},
+                      h("span",{className:"flex items-center gap-2"},h("span",null,info[0]),h("span",null,info[1])),
+                      h("span",{className:"text-slate-400 font-mono"},isOpen?"▾":"→")
+                    ),
+                    isOpen&&h("div",{className:"px-3.5 pb-3 pt-1 text-[11px] text-slate-600 leading-relaxed border-t"},info[2])
+                  );
+                })
+              )
+            ),
+            h("div",{className:"space-y-2.5 pt-2 border-t"},
+              h("div",{className:"flex justify-center"},
+                h("span",{className:"inline-flex items-center gap-2 px-3 py-1 rounded-full border bg-emerald-50 border-emerald-200 text-[11px] font-bold text-emerald-800"},
+                  h("span",{className:"inline-block w-2 h-2 rounded-full bg-emerald-500"}),
+                  "Система працює у штатному режимі"
+                )
+              ),
+              h("div",{className:"ops-login-schedule text-xs"},
+                h("span",{className:"text-rose-400 font-bold"},"⚠"),
+                h("div",{className:"space-y-0.5"},
+                  h("div",{className:"text-[10px] uppercase tracking-wider",style:{color:"#94a3b8"}},"РЕГЛАМЕНТ ЩОДЕННОЇ ЗВІТНОСТІ"),
+                  h("div",{className:"flex flex-wrap items-center gap-1.5 font-semibold",style:{color:"#f8fafc"}},
+                    h("span",null,"КП «МПРС»"),
+                    h("span",{className:"ops-sched-pill",style:{background:"#334155",color:"#e2e8f0"}},"08:00"),
+                    h("span",null,"· ДП «АМПУ» та Льодовий Л"),
+                    h("span",{className:"ops-sched-pill",style:{background:"#d97706",color:"#0f172a"}},"06:00")
+                  )
+                )
+              )
+            )
           )
         )
       );
