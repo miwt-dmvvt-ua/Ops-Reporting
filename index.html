@@ -5790,9 +5790,15 @@ React.useEffect(function(){syncFromSupabase();},[]);
   }
 
   function detectKind(name, status) {
-    const n = cleanText(name).toLowerCase();
+    const raw = cleanText(name);
+    const n = raw.toLowerCase();
     const st = cleanText(status).toLowerCase();
-    if (n.includes("канал") || n.includes("бдлк") || n.includes("хмк") || st.includes("відкрито для руху")) {
+
+    // Спочатку перевіряємо явні ознаки порту (у т.ч. склеєні "ХМКПорт")
+    if (/(?:морський\s+порт|порт(?=$|\s|[А-ЯІЇЄҐ]))/i.test(raw) && !/канал/i.test(raw)) {
+      return "port";
+    }
+    if (n.includes("канал") || st.includes("відкрито для руху")) {
       return "canal";
     }
     if (n.includes("гирло") || n.includes("мпк")) {
@@ -5838,14 +5844,13 @@ React.useEffect(function(){syncFromSupabase();},[]);
 
     // Вітер: "S = 5 м/с", "SSW = 2-4 м/с", "S = 1 бал"
     let wind = null;
-    const windMatch = s.match(/вітер\s*[:=]?\s*([a-zа-яіїєґ/\-](1, 6))?\s*[=:]?\s*([\d.,]+(?:\s*[-–]\s*[\d.,]+)?\s*(?:м\/с|бал(?:ів|и)?|кт|kn)?)/i);
+    const windMatch = s.match(/вітер\s*[:=]?\s*([A-Za-zА-Яа-яІіЇїЄєҐґ/\-]{1,6})?\s*[=:]?\s*([\d.,]+(?:\s*[-–]\s*[\d.,]+)?\s*(?:м\/с|бал(?:ів|и)?|кт|kn)?)/i);
     if (windMatch) {
       wind = cleanText(((windMatch[1] || "") + " " + (windMatch[2] || "")));
     } else {
       issues.push("wind_unparsed");
     }
 
-    // Температура повітря
     let airTemp = null;
     const airMatch = s.match(/т\s*\.?\s*пов(?:ітря)?\s*[:=]?\s*([+-]?\s*\d+(?:[.,]\d+)?)/i);
     if (airMatch) {
@@ -5855,7 +5860,6 @@ React.useEffect(function(){syncFromSupabase();},[]);
       issues.push("air_temp_missing");
     }
 
-    // Температура води
     let waterTemp = null;
     const waterMatch = s.match(/т\s*\.?\s*вод[иі]?\s*[:=]?\s*([+-]?\s*\d+(?:[.,]\d+)?)/i);
     if (waterMatch) {
@@ -5865,7 +5869,6 @@ React.useEffect(function(){syncFromSupabase();},[]);
       issues.push("water_temp_missing");
     }
 
-    // Видимість: "500-1000 м", "1-2 км", "0,1 км"
     let visibility = null;
     const visMatch = s.match(/вид(?:им(?:ість)?)?\s*[:=]?\s*([\d.,]+(?:\s*[-–]\s*[\d.,]+)?\s*(?:км|м))/i);
     if (visMatch) {
@@ -5921,7 +5924,6 @@ React.useEffect(function(){syncFromSupabase();},[]);
       if (!nameRaw) rowIssues.push("missing_name");
       if (!statusOk) rowIssues.push("missing_status");
 
-      // Обов'язковість залежить від типу об'єкта
       const reqWeather = kind === "port";
       const reqVessels = kind === "port";
 
@@ -5937,7 +5939,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
       ];
 
       for (const fc of fieldChecks) {
-        if (!fc.required && !fc.present) continue; // не штрафуємо канал за відсутність метео/суден
+        if (!fc.required && !fc.present) continue;
         checksTotal += 1;
         if (fc.present) checksPresent += 1;
         if (fc.ok) checksPassed += 1;
