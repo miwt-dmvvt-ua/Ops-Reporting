@@ -5985,5 +5985,43 @@ React.useEffect(function(){syncFromSupabase();},[]);
 })();
 /* === END OPS REAL ICE PARSER & AUDITOR V2 === */
 </script>
+
+<script>
+/* === OPS ICE QUALITY UI BRIDGE V1 === */
+(function () {
+  function extractBulletinRowsFromDom() {
+    const tables = Array.from(document.querySelectorAll("table"));
+    for (const tbl of tables) {
+      const headers = Array.from(tbl.querySelectorAll("th")).map((th) => th.textContent.trim());
+      if (headers.some((h) => /Рівень води|Льодова обстановка|Вітер/i.test(h))) {
+        const rows = [headers];
+        tbl.querySelectorAll("tbody tr").forEach((tr) => {
+          const cells = Array.from(tr.children).map((td) => td.textContent.trim());
+          if (cells.length >= 4) rows.push(cells);
+        });
+        if (rows.length > 1) return rows;
+      }
+    }
+    return null;
+  }
+
+  window.__opsRefreshIceQualityCard = function (rows) {
+    if (typeof window.__opsParseIceBulletin !== "function") return null;
+    const targetRows = Array.isArray(rows) ? rows : extractBulletinRowsFromDom();
+    if (!targetRows) return null;
+
+    const parsed = window.__opsParseIceBulletin(targetRows);
+    const pct = parsed && parsed.summary ? parsed.summary.qualityPct : 100;
+
+    document.querySelectorAll("*").forEach((el) => {
+      if (el.children.length === 0 && /^обраний:\s*\d+%$/i.test(el.textContent.trim())) {
+        el.textContent = "обраний: " + pct + "%";
+      }
+    });
+    return parsed;
+  };
+})();
+/* === END OPS ICE QUALITY UI BRIDGE V1 === */
+</script>
 </body>
 </html>
