@@ -62,7 +62,6 @@
   --fs:1;
 }
 html[data-theme=brand] #roleTag{background:#e6f2f1;color:#0f766e;}
-#roleTag:empty{display:none!important}
 html{font-size:calc(16px * var(--fs,1));scroll-behavior:smooth}
 *,*::before,*::after{box-sizing:border-box}
 body{
@@ -1502,10 +1501,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
     },[mapPlay,mapAnimFrom,mapAnimTo,mapStepSec,allAmpuChrono.length,mapUniqueDates.join(",")]);
 
     React.useEffect(function(){
-      var heroEl=document.querySelector("section.hero");
-      if(heroEl)heroEl.style.display=sess?"":"none";
       var box=$("heroKpis"),ht=$("heroTitle"),hs=$("heroSub"); if(!box)return;
-      if(!sess){box.innerHTML="";return;}
       var val=function(rep,c){return(rep?.mprsIndicators||[]).find(function(i){return i.indicatorCode===c;})?.ytdCount||0;};
       var normPorts=(latestAmpu?.portStatuses||[]).filter(function(p){return p.powerStatus==="normal"||p.powerStatus==="restored";}).length, openCanals=(latestAmpu?.canalStatuses||[]).filter(function(c){return c.isOpen;}).length, cards=[];
       if(viewProfile==="mprs"){if(ht)ht.textContent="Оперативна панель КП «МПРС»";if(hs)hs.textContent="Моніторинг готовності ДМРКЦ, Берегового радіоцентру ГМЗЛБ (А1, А2), пошуково-рятувальних та авіаційних заходів.";cards=[{label:"Прохід суден (рік)",val:val(bestMprs,"war_zone_escort"),sub:"Зона воєн. дій",click:function(){setTab("overview");setMprsMetric("war_zone_escort");}},{label:"Врятовано осіб",val:val(bestMprs,"persons_rescued"),sub:"SAR операції",gold:true,click:function(){setTab("overview");setMprsMetric("persons_rescued");}},{label:"Safety (рік)",val:val(bestMprs,"safety_calls"),sub:"ГМЗЛБ А1–А2",click:function(){setTab("overview");setMprsMetric("safety_calls");}},{label:"Готовність / Звіти",val:(latestMprs?.unitsOnDuty||4)+"/"+(latestMprs?.unitsTotal||7)+" · "+scopedReports.length,sub:"Одиниць на чергуванні",raw:true,click:function(){setTab("reports");}}];}
@@ -1514,7 +1510,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
       else{if(ht)ht.textContent="Оперативний облік звітів від ДП";if(hs)hs.textContent="Консолідований моніторинг морських підприємств, каналів, енергозабезпечення портів та готовності ДМРКЦ / ГМЗЛБ.";cards=[{label:"Прохід суден (рік)",val:val(bestMprs,"war_zone_escort"),sub:"КП «МПРС»",click:function(){setTab("overview");setAdminChartMode("select");setAdminMetric("war_zone_escort");}},{label:"Врятовано / Safety",val:val(bestMprs,"persons_rescued")+" / "+val(bestMprs,"safety_calls"),sub:"SAR та ГМЗЛБ",gold:true,raw:true,click:function(){setTab("overview");setAdminChartMode("select");setAdminMetric("safety_calls");}},{label:"Порти / Канали",val:normPorts+"/9 · "+openCanals+"/5",sub:"ДП «АМПУ»",raw:true,click:function(){setTab("overview");setAdminChartMode("select");setAdminMetric("ports_canals");}},{label:"Звітів / Інцидентів",val:scopedReports.length+" · "+allIncidents.length,sub:"Усі підприємства",raw:true,click:function(){setTab("reports");}}];}
       box.innerHTML="";
       cards.forEach(function(c,idx){var btn=document.createElement("button");btn.type="button";btn.className="kpi-card p-3.5";btn.onclick=c.click;btn.innerHTML='<div class="text-[10px] uppercase tracking-wider text-sky-200">'+c.label+'</div><div id="kpiNum_'+idx+'" class="text-xl sm:text-2xl font-extrabold tabular-nums mt-1 '+(c.gold?"text-[#f3d06b]":"")+'">'+(c.raw?c.val:"0")+'</div><div class="text-[10px] text-sky-300 mt-0.5">'+c.sub+'</div>';box.appendChild(btn);if(!c.raw&&window.anime){var el=btn.querySelector("#kpiNum_"+idx),o={v:0};anime({targets:o,v:Number(c.val)||0,round:1,duration:600,easing:"easeOutCubic",update:function(){if(el)el.textContent=o.v.toLocaleString("uk-UA");}});}else if(!c.raw){btn.querySelector("#kpiNum_"+idx).textContent=Number(c.val||0).toLocaleString("uk-UA");}});
-    },[sess,viewProfile,scopedReports.length,bestMprs?.id,latestAmpu?.id,latestCustom?.id,allIncidents.length]);
+    },[viewProfile,scopedReports.length,bestMprs?.id,latestAmpu?.id,latestCustom?.id,allIncidents.length]);
 
     $("authActionBtn").onclick=function(){sessionStorage.removeItem(SESS_KEY);setSess(null);setTab("overview");setEditingRepId(null);};
 
@@ -1599,47 +1595,22 @@ React.useEffect(function(){syncFromSupabase();},[]);
     }
 
     if(!sess){
-      return h("div",{id:"tabPanel",className:"mx-auto w-full flex items-center justify-center py-6",style:{maxWidth:"920px",minHeight:"calc(100vh - 220px)"}},
-        h("div",{className:"w-full card overflow-hidden grid md:grid-cols-2"},
-          h("div",{className:"bg-[#0f2744] text-white p-6 flex flex-col justify-between gap-6",style:{padding:"2rem"}},
-            h("div",{className:"space-y-3"},
-              h("div",{className:"inline-flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold px-3 py-1 rounded-full bg-white/10 border border-white/10",style:{color:"#ffffff"}},"⚓ Ops-Reporting · Аналітичний центр"),
-              h("h2",{className:"text-xl sm:text-2xl font-extrabold leading-tight",style:{color:"#ffffff"}},"Оперативний облік звітів від ДП"),
-              h("p",{className:"text-xs sm:text-sm leading-relaxed",style:{color:"rgba(255,255,255,0.85)"}},"Консолідована система збору, розпізнавання та аналізу оперативної звітності підприємств морського та внутрішнього водного транспорту.")
-            ),
-            h("div",{className:"space-y-2 pt-4 text-xs",style:{borderTop:"1px solid rgba(255,255,255,0.18)",color:"rgba(255,255,255,0.9)"}},
-              h("div",null,"• Оперативні зведення ДП «АМПУ» та КП «МПРС»"),
-              h("div",null,"• Моніторинг судноплавних каналів і льодової обстановки"),
-              h("div",null,"• GIS-карта портів, аналітика та довідки у Word")
-            )
+      return h("div",{id:"tabPanel",className:"max-w-md mx-auto card overflow-hidden my-6"},
+        h("div",{className:"bg-[#0f2744] text-white px-6 py-4 border-b-2 border-[#c59b27] flex justify-between items-center"},h("h2",{className:"text-base font-bold"},"Вхід у Ops-Reporting"),h("span",{className:"text-[11px] font-mono text-[#f3d06b]"},"⚓ V2.0")),
+        h("div",{className:"p-6 space-y-4"},
+          h("div",{className:"text-[11px] font-mono text-slate-500"},syncStatus),
+          h("div",{className:"grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg text-xs font-semibold"},
+            h("button",{type:"button",onClick:function(){setMode("enterprise");setErr("");},className:"py-2 rounded "+(mode==="enterprise"?"bg-white shadow":"")},"Підприємство"),
+            h("button",{type:"button",onClick:function(){setMode("admin");setErr("");},className:"py-2 rounded "+(mode==="admin"?"bg-white shadow":"")},"Адміністратор")
           ),
-          h("div",{className:"bg-white p-6 flex flex-col justify-center space-y-5",style:{padding:"2rem"}},
-            h("div",{className:"space-y-1"},
-              h("h3",{className:"text-lg font-extrabold text-[#0f2744]"},"Авторизація"),
-              h("p",{className:"text-xs text-slate-500"},"Оберіть роль та введіть пароль для входу в систему")
-            ),
-            h("div",{className:"grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-semibold"},
-              h("button",{type:"button",onClick:function(){setMode("admin");setErr("");},className:"py-2 rounded transition "+(mode==="admin"?"bg-white shadow font-bold text-[#0f2744]":"text-slate-600 hover:bg-slate-200")},"Адміністратор"),
-              h("button",{type:"button",onClick:function(){setMode("enterprise");setErr("");},className:"py-2 rounded transition "+(mode==="enterprise"?"bg-white shadow font-bold text-[#0f2744]":"text-slate-600 hover:bg-slate-200")},"Підприємство")
-            ),
-            h("div",{className:"space-y-3"},
-              mode==="enterprise"&&h("div",{className:"space-y-1"},
-                h("label",{className:"block text-[11px] font-bold uppercase text-slate-500"},"Підприємство"),
-                h("select",{value:entCode,onChange:function(e){setEntCode(e.target.value);},className:"w-full px-3 py-2 border rounded-lg text-sm"},db.enterprises.map(function(e){return h("option",{key:e.code,value:e.code},e.shortName+" ("+e.code+")");}))
-              ),
-              h("div",{className:"space-y-1"},
-                h("label",{className:"block text-[11px] font-bold uppercase text-slate-500"},"Пароль доступу"),
-                h("input",{type:"password",value:pass,onChange:function(e){setPass(e.target.value);},onKeyDown:function(e){if(e.key==="Enter")$("loginSubmitBtn")?.click();},placeholder:"Введіть пароль",autoComplete:"current-password",className:"w-full px-3 py-2.5 border rounded-lg text-sm"})
-              )
-            ),
-            err&&h("div",{className:"p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700 font-semibold"},err),
-            h("button",{id:"loginSubmitBtn",type:"button",onClick:function(){
-              setErr("");
-              if(mode==="admin"){if(!isAdminPassword(pass)){setErr("Невірний пароль адміністратора (допустимо 2101–2110)");return;}var s2={role:"admin",enterpriseId:null};sessionStorage.setItem(SESS_KEY,JSON.stringify(s2));setSess(s2);setPass("");return;}
-              var ent=db.enterprises.find(function(e){return e.code===entCode;});if(!ent||!ent.pass){setErr("Пароль підприємства ще не призначено адміністратором.");return;}if(hashStr(pass.trim())!==ent.pass){setErr("Невірний пароль підприємства.");return;}var s3={role:"enterprise",enterpriseId:ent.id};sessionStorage.setItem(SESS_KEY,JSON.stringify(s3));setSess(s3);setPass("");
-            },className:"w-full py-2.5 rounded-lg bg-[#0f2744] text-white text-sm font-bold hover:bg-[#12355b]"},"Увійти в систему →"),
-            h("div",{className:"text-[11px] text-slate-400 text-center pt-1 border-t"},"Доступ надається уповноваженим користувачам")
-          )
+          mode==="enterprise"&&h("select",{value:entCode,onChange:function(e){setEntCode(e.target.value);},className:"w-full px-3 py-2 border rounded-lg text-sm"},db.enterprises.map(function(e){return h("option",{key:e.code,value:e.code},e.shortName+" ("+e.code+")");})),
+          h("input",{type:"password",value:pass,onChange:function(e){setPass(e.target.value);},onKeyDown:function(e){if(e.key==="Enter")$("loginSubmitBtn")?.click();},placeholder:"Введіть пароль",className:"w-full px-3 py-2 border rounded-lg text-sm"}),
+          err&&h("div",{className:"text-xs text-rose-600 font-semibold"},err),
+          h("button",{id:"loginSubmitBtn",type:"button",onClick:function(){
+            setErr("");
+            if(mode==="admin"){if(!isAdminPassword(pass)){setErr("Невірний пароль адміністратора (допустимо 2101–2110)");return;}var s2={role:"admin",enterpriseId:null};sessionStorage.setItem(SESS_KEY,JSON.stringify(s2));setSess(s2);setPass("");return;}
+            var ent=db.enterprises.find(function(e){return e.code===entCode;});if(!ent||!ent.pass){setErr("Пароль підприємства ще не призначено адміністратором.");return;}if(hashStr(pass.trim())!==ent.pass){setErr("Невірний пароль підприємства.");return;}var s3={role:"enterprise",enterpriseId:ent.id};sessionStorage.setItem(SESS_KEY,JSON.stringify(s3));setSess(s3);setPass("");
+          },className:"w-full py-2.5 rounded-lg bg-[#0f2744] text-white text-sm font-bold hover:bg-[#12355b]"},"Увійти в систему")
         )
       );
     }
