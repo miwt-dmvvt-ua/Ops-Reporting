@@ -413,7 +413,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             if next_port:
                 seg = seg[: 20 + next_port.start()]
 
-            wl = re.search(r"Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?(?:\s*\([+-]?\s*\d+\))?)", seg, re.I)
+            wl = re.search(r"Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:\s+\d+)*(?:[.,]\d+)?(?:\s*\([+-]?\s*\d+\))?)", seg, re.I)
             ice = re.search(
                 r"(дрейфуючий\s+лід[^.;]{0,120}|припай[^.;]{0,80}|шуга[^.;]{0,80}|льоду\s+немає[^.;]{0,50}|лід\s+\d+[^.;]{0,80})",
                 seg, re.I,
