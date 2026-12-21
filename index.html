@@ -6077,5 +6077,90 @@ function isInactiveStatus(status) {
 })();
 /* === END OPS ICE QUALITY UI BRIDGE V1 === */
 </script>
+
+<script>
+/* === OPS ICE QUALITY UI BRIDGE V2 === */
+(function () {
+  function extractBulletinRowsFromDom() {
+    const tables = Array.from(document.querySelectorAll("table"));
+    for (const tbl of tables) {
+      const headers = Array.from(tbl.querySelectorAll("th")).map((th) => th.textContent.trim());
+      if (headers.some((h) => /Рівень води|Льодова обстановка|Вітер/i.test(h))) {
+        const rows = [headers];
+        tbl.querySelectorAll("tbody tr").forEach((tr) => {
+          const cells = Array.from(tr.children).map((td) => td.textContent.trim());
+          if (cells.length >= 4) rows.push(cells);
+        });
+        if (rows.length > 1) return rows;
+      }
+    }
+    return null;
+  }
+
+  function ensureMobileCardStyles() {
+    if (document.getElementById("ops-ice-quality-mobile-css")) return;
+    const style = document.createElement("style");
+    style.id = "ops-ice-quality-mobile-css";
+    style.textContent = `
+      @media (max-width: 768px) {
+        [data-ops-ice-quality-badge] {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          align-items: center;
+          max-width: 100%;
+        }
+        .ops-ice-meta-sub {
+          font-size: 12px;
+          opacity: 0.85;
+          white-space: nowrap;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  window.__opsRefreshIceQualityCard = function (rows) {
+    if (typeof window.__opsParseIceBulletin !== "function") return null;
+    const targetRows = Array.isArray(rows) ? rows : extractBulletinRowsFromDom();
+    if (!targetRows) return null;
+
+    ensureMobileCardStyles();
+    const parsed = window.__opsParseIceBulletin(targetRows);
+    window.__lastIceRes = parsed;
+
+    const sum = parsed && parsed.summary ? parsed.summary : {};
+    const pct = typeof sum.qualityPct === "number" ? sum.qualityPct : 100;
+    const comp = typeof sum.completenessPct === "number" ? sum.completenessPct : 0;
+    const missing = typeof sum.missingSourceCount === "number" ? sum.missingSourceCount : 0;
+
+    document.querySelectorAll("*").forEach((el) => {
+      if (el.children.length === 0) {
+        const txt = el.textContent.trim();
+        if (/^обраний:\s*\d+%$/i.test(txt)) {
+          el.textContent = "обраний: " + pct + "%";
+          const host = el.parentElement;
+          if (host) {
+            host.setAttribute("data-ops-ice-quality-badge", "1");
+            let sub = host.querySelector(".ops-ice-meta-sub");
+            if (!sub) {
+              sub = document.createElement("span");
+              sub.className = "ops-ice-meta-sub";
+              host.appendChild(sub);
+            }
+            sub.textContent = "· джерело " + comp + "% (−" + missing + ")";
+          }
+        }
+      }
+    });
+    return parsed;
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    setTimeout(() => window.__opsRefreshIceQualityCard(), 300);
+  });
+})();
+/* === END OPS ICE QUALITY UI BRIDGE V2 === */
+</script>
 </body>
 </html>
