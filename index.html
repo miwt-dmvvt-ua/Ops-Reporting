@@ -1238,42 +1238,65 @@ body:has(.ops-login-shell) .ops-login-infocard{
   }
 }
 
-/* === LOGIN & RESPONSIVE FIX (FULL-WIDTH DESKTOP + CONTENT-HEIGHT CARDS + MOBILE) === */
+/* === LOGIN RESPONSIVE REFINEMENT 2026-12 === */
+
+
+/* === LOGIN RESPONSIVE REFINEMENT 2026-12 ===
+   Fluid sizing, no clipped content at desktop zoom, and touch-friendly mobile form.
+   This block intentionally overrides the legacy fixed-viewport login layout above. */
 html:has(.ops-login-shell),
 body:has(.ops-login-shell){
   height:auto!important;
   min-height:100vh!important;
   min-height:100dvh!important;
   max-height:none!important;
-  overflow-x:clip!important;
+  overflow-x:hidden!important;
   overflow-y:auto!important;
 }
 body:has(.ops-login-shell){
   display:flex!important;
   flex-direction:column!important;
+  min-height:100vh!important;
+  min-height:100dvh!important;
+}
+body:has(.ops-login-shell) #siteHeader{
+  position:relative!important;
+  inset:auto!important;
+  flex:0 0 auto!important;
 }
 body:has(.ops-login-shell) #appRoot{
   display:flex!important;
   flex:1 0 auto!important;
   flex-direction:column!important;
   width:100%!important;
-  max-width:none!important;
-  margin:0!important;
-  padding:clamp(12px,1.4vw,24px) clamp(14px,2.5vw,40px)!important;
-  box-sizing:border-box!important;
-}
-body:has(.ops-login-shell) .ops-login-shell{
-  display:flex!important;
-  flex-direction:column!important;
-  gap:clamp(12px,1.2vw,18px)!important;
-  width:100%!important;
-  max-width:none!important;
   height:auto!important;
   min-height:0!important;
   max-height:none!important;
-  margin:0!important;
   overflow:visible!important;
+  padding:clamp(10px,1.35vw,20px) clamp(12px,2vw,28px)!important;
+  box-sizing:border-box!important;
+}
+body:has(.ops-login-shell) #siteFooter{
+  position:static!important;
   flex:0 0 auto!important;
+  margin-top:auto!important;
+  padding:clamp(8px,1vw,12px) 12px!important;
+}
+body:has(.ops-login-shell) .ops-login-shell{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:auto auto minmax(280px,1fr)!important;
+  grid-template-areas:"hero" "how" "cols"!important;
+  gap:clamp(10px,1.1vw,16px)!important;
+  width:100%!important;
+  max-width:1440px!important;
+  height:auto!important;
+  min-height:100%!important;
+  max-height:none!important;
+  margin:0 auto!important;
+  overflow:visible!important;
+  flex:1 0 auto!important;
+  box-sizing:border-box!important;
 }
 body:has(.ops-login-shell) .ops-login-hero,
 body:has(.ops-login-shell) .ops-login-how,
@@ -1287,31 +1310,44 @@ body:has(.ops-login-shell) .ops-login-infocard{
   overflow:visible!important;
   box-sizing:border-box!important;
 }
+body:has(.ops-login-shell) .ops-login-hero{
+  padding:clamp(14px,1.35vw,22px) clamp(16px,1.8vw,28px)!important;
+}
 body:has(.ops-login-shell) .ops-login-hero h1{
-  font-size:clamp(1.2rem,1.6vw,1.7rem)!important;
-  line-height:1.2!important;
+  font-size:clamp(1.18rem,1.65vw,1.65rem)!important;
+  line-height:1.18!important;
 }
 body:has(.ops-login-shell) .ops-login-hero .lead{
-  font-size:clamp(.82rem,.92vw,.96rem)!important;
-  max-width:72ch!important;
+  font-size:clamp(.76rem,.85vw,.9rem)!important;
+  max-width:60rem!important;
+}
+body:has(.ops-login-shell) .ops-login-hero-feat,
+body:has(.ops-login-shell) .ops-login-step{
+  min-width:0!important;
+  overflow-wrap:anywhere;
+}
+body:has(.ops-login-shell) .ops-login-how{
+  padding:clamp(12px,1.15vw,18px)!important;
 }
 body:has(.ops-login-shell) .ops-login-bottom{
   display:grid!important;
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
-  align-items:start!important;
-  gap:clamp(14px,1.6vw,24px)!important;
+  grid-area:cols!important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+  align-items:stretch!important;
+  gap:clamp(12px,1.5vw,22px)!important;
 }
 body:has(.ops-login-shell) .ops-login-authcard,
 body:has(.ops-login-shell) .ops-login-infocard{
+  padding:clamp(14px,1.35vw,22px)!important;
   justify-content:flex-start!important;
-  padding:clamp(16px,1.5vw,24px)!important;
 }
-body:has(.ops-login-shell) .ops-login-auth-extra{
-  margin-top:14px!important;
-}
+body:has(.ops-login-shell) .ops-login-authcard .hint{margin-bottom:clamp(10px,1vw,14px)!important}
+body:has(.ops-login-shell) .ops-login-role{margin-bottom:clamp(10px,1vw,14px)!important}
+body:has(.ops-login-shell) .ops-login-field{margin-bottom:clamp(10px,.9vw,14px)!important}
 body:has(.ops-login-shell) .ops-login-field input,
 body:has(.ops-login-shell) .ops-login-field select{
   min-height:44px!important;
+  padding:.68rem .78rem!important;
   font-size:16px!important;
 }
 body:has(.ops-login-shell) .ops-login-role button,
@@ -1319,36 +1355,110 @@ body:has(.ops-login-shell) .ops-login-submit,
 body:has(.ops-login-shell) .ops-login-infolink{
   min-height:44px!important;
 }
+body:has(.ops-login-shell) .ops-login-submit{
+  padding:.78rem 1rem!important;
+}
+body:has(.ops-login-shell) .ops-login-auth-extra{
+  margin-top:14px!important;
+}
+body:has(.ops-login-shell) .ops-login-infocard .status-row{
+  flex-wrap:wrap;
+}
+body:has(.ops-login-shell) .ops-login-status-pill{
+  text-align:center;
+  justify-content:center;
+  white-space:normal;
+}
+@media (min-width:1500px){
+  body:has(.ops-login-shell) .ops-login-hero-feat,
+  body:has(.ops-login-shell) .ops-login-step{padding:12px 14px!important}
+}
+@media (max-width:1100px){
+  body:has(.ops-login-shell) .ops-login-bottom{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body:has(.ops-login-shell) .ops-login-authcard,
+  body:has(.ops-login-shell) .ops-login-infocard{padding:16px!important}
+}
 @media (max-width:900px){
+  body:has(.ops-login-shell) #siteHeader{
+    position:sticky!important;
+    top:0!important;
+    z-index:50!important;
+  }
   body:has(.ops-login-shell) #appRoot{
-    padding:12px 14px max(20px,env(safe-area-inset-bottom))!important;
+    flex:1 0 auto!important;
+    padding-top:12px!important;
+    padding-bottom:max(20px,env(safe-area-inset-bottom))!important;
+  }
+  body:has(.ops-login-shell) .ops-login-shell{
+    grid-template-rows:auto auto auto!important;
+    min-height:0!important;
   }
   body:has(.ops-login-shell) .ops-login-hero-feats,
   body:has(.ops-login-shell) .ops-login-steps{
     grid-template-columns:repeat(2,minmax(0,1fr))!important;
   }
-  body:has(.ops-login-shell) .ops-login-bottom{
-    grid-template-columns:minmax(0,1fr)!important;
-  }
 }
-@media (max-width:560px){
+@media (max-width:600px){
   body:has(.ops-login-shell) #appRoot{
-    padding:10px 10px max(24px,env(safe-area-inset-bottom))!important;
+    padding:10px 10px max(20px,env(safe-area-inset-bottom))!important;
   }
-  body:has(.ops-login-shell) .ops-login-hero-top{
-    flex-direction:column!important;
+  body:has(.ops-login-shell) .ops-login-shell{gap:10px!important}
+  body:has(.ops-login-shell) .ops-login-hero{
+    border-radius:12px!important;
+    padding:16px!important;
   }
-  body:has(.ops-login-shell) .ops-login-hero-ico{
-    display:none!important;
+  body:has(.ops-login-shell) .ops-login-hero-top{margin-bottom:12px!important}
+  body:has(.ops-login-shell) .ops-login-hero h1{
+    font-size:clamp(1.12rem,5vw,1.35rem)!important;
+    overflow-wrap:anywhere;
   }
+  body:has(.ops-login-shell) .ops-login-hero .lead{
+    font-size:.82rem!important;
+    line-height:1.48!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-ico{display:none!important}
   body:has(.ops-login-shell) .ops-login-hero-feats,
-  body:has(.ops-login-shell) .ops-login-steps,
+  body:has(.ops-login-shell) .ops-login-steps{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:8px!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-feat,
+  body:has(.ops-login-shell) .ops-login-step{padding:10px!important}
+  body:has(.ops-login-shell) .ops-login-how{padding:14px!important}
+  body:has(.ops-login-shell) .ops-login-bottom{gap:10px!important}
+  body:has(.ops-login-shell) .ops-login-authcard,
+  body:has(.ops-login-shell) .ops-login-infocard{
+    border-radius:12px!important;
+    padding:16px 14px!important;
+  }
   body:has(.ops-login-shell) .ops-login-role{
-    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  body:has(.ops-login-shell) .ops-login-role button{
+    padding:.65rem .4rem!important;
+    font-size:.82rem!important;
+  }
+  body:has(.ops-login-shell) .ops-login-field label{font-size:.75rem!important}
+  body:has(.ops-login-shell) .ops-login-field input,
+  body:has(.ops-login-shell) .ops-login-field select{
+    min-height:48px!important;
+    font-size:16px!important;
   }
   body:has(.ops-login-shell) .ops-login-submit{
-    min-height:48px!important;
+    min-height:50px!important;
     font-size:1rem!important;
+  }
+  body:has(.ops-login-shell) .ops-login-infolink{
+    min-height:48px!important;
+    font-size:.84rem!important;
+  }
+  body:has(.ops-login-shell) #siteFooter{
+    font-size:.68rem!important;
+    line-height:1.45!important;
+    padding-left:12px!important;
+    padding-right:12px!important;
   }
 }
 @media (max-width:360px){
@@ -1370,6 +1480,241 @@ body:has(.ops-login-shell) .ops-login-infolink{
   body:has(.ops-login-shell) *,
   body:has(.ops-login-shell) *::before,
   body:has(.ops-login-shell) *::after{scroll-behavior:auto!important}
+}
+
+
+
+/* === OPS LOGIN SINGLE-SCREEN NO-SCROLL (DESKTOP) === */
+@media (min-width: 1025px) {
+  html:has(.ops-login-shell),
+  body:has(.ops-login-shell) {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  body:has(.ops-login-shell) {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  body:has(.ops-login-shell) #siteHeader {
+    flex: 0 0 auto !important;
+    position: relative !important;
+    z-index: 50 !important;
+  }
+
+  body:has(.ops-login-shell) #appRoot {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    max-width: min(1320px, 95vw) !important;
+    margin: 0 auto !important;
+    padding: clamp(4px, 0.8vh, 10px) clamp(12px, 1.8vw, 22px) !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+  }
+
+  body:has(.ops-login-shell) .ops-login-shell {
+    flex: 0 1 auto !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: clamp(6px, 0.85vh, 10px) !important;
+  }
+
+  /* 1. Hero — компактніший по висоті */
+  .ops-login-hero {
+    padding: clamp(8px, 1.1vh, 13px) clamp(12px, 1.4vw, 18px) !important;
+    border-radius: 10px !important;
+  }
+  .ops-login-hero-top {
+    margin-bottom: clamp(5px, 0.7vh, 8px) !important;
+  }
+  .ops-login-hero .eyebrow {
+    font-size: 0.62rem !important;
+    margin-bottom: 2px !important;
+  }
+  .ops-login-hero h1 {
+    font-size: clamp(1.05rem, 1.55vw, 1.42rem) !important;
+    line-height: 1.12 !important;
+  }
+  .ops-login-hero .lead {
+    margin-top: 3px !important;
+    font-size: clamp(0.72rem, 0.8vw, 0.82rem) !important;
+    line-height: 1.3 !important;
+  }
+  .ops-login-hero-ico {
+    width: 38px !important;
+    height: 38px !important;
+    font-size: 1.15rem !important;
+  }
+  .ops-login-hero-feats {
+    gap: clamp(6px, 0.8vw, 10px) !important;
+  }
+  .ops-login-hero-feat {
+    padding: clamp(6px, 0.75vh, 9px) clamp(8px, 0.9vw, 11px) !important;
+  }
+  .ops-login-hero-feat .ft {
+    font-size: 0.74rem !important;
+    margin-bottom: 2px !important;
+  }
+  .ops-login-hero-feat .fd {
+    font-size: 0.66rem !important;
+    line-height: 1.25 !important;
+  }
+
+  /* 2. Як це працює — компактніший по висоті */
+  .ops-login-how {
+    padding: clamp(7px, 0.9vh, 11px) clamp(12px, 1.3vw, 16px) !important;
+    border-radius: 10px !important;
+  }
+  .ops-login-how > h2 {
+    margin-bottom: clamp(5px, 0.7vh, 8px) !important;
+    font-size: 0.86rem !important;
+  }
+  .ops-login-steps {
+    gap: clamp(6px, 0.8vw, 10px) !important;
+  }
+  .ops-login-step {
+    padding: clamp(6px, 0.75vh, 9px) clamp(8px, 0.9vw, 11px) !important;
+  }
+  .ops-login-step .n {
+    width: 18px !important;
+    height: 18px !important;
+    font-size: 0.64rem !important;
+    margin-bottom: 3px !important;
+  }
+  .ops-login-step .st {
+    font-size: 0.76rem !important;
+    margin-bottom: 2px !important;
+  }
+  .ops-login-step .sd {
+    font-size: 0.66rem !important;
+    line-height: 1.26 !important;
+  }
+
+  /* 3. Нижній блок (Авторизація + Інформація) */
+  .ops-login-bottom {
+    flex: 0 1 auto !important;
+    min-height: 0 !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: clamp(8px, 1.2vw, 14px) !important;
+    align-items: stretch !important;
+  }
+
+  .ops-login-authcard,
+  .ops-login-infocard {
+    padding: clamp(9px, 1.1vh, 14px) clamp(12px, 1.3vw, 18px) !important;
+    border-radius: 10px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .ops-login-authcard h2,
+  .ops-login-infocard h2 {
+    font-size: 0.92rem !important;
+  }
+  .ops-login-authcard .hint {
+    margin: 2px 0 8px !important;
+    font-size: 0.72rem !important;
+  }
+  .ops-login-role {
+    margin-bottom: 8px !important;
+    padding: 3px !important;
+  }
+  .ops-login-role button {
+    min-height: 32px !important;
+    padding: 0.3rem 0.5rem !important;
+    font-size: 0.78rem !important;
+  }
+  .ops-login-field {
+    margin-bottom: 8px !important;
+  }
+  .ops-login-field label {
+    font-size: 0.7rem !important;
+    margin-bottom: 3px !important;
+  }
+  .ops-login-field input,
+  .ops-login-field select {
+    min-height: 34px !important;
+    padding: 0.35rem 0.65rem !important;
+    font-size: 0.84rem !important;
+  }
+  .ops-login-submit {
+    min-height: 36px !important;
+    padding: 0.42rem 0.9rem !important;
+    font-size: 0.86rem !important;
+  }
+  .ops-login-footnote {
+    margin: 5px 0 0 !important;
+    font-size: 0.68rem !important;
+  }
+  .ops-login-auth-extra {
+    margin-top: 8px !important;
+    padding-top: 7px !important;
+    font-size: 0.7rem !important;
+    line-height: 1.32 !important;
+  }
+
+  .ops-login-infolink {
+    min-height: 30px !important;
+    padding: 6px 2px !important;
+    font-size: 0.78rem !important;
+  }
+  .ops-login-infocard .status-row {
+    margin-top: 8px !important;
+  }
+  .ops-login-status-pill {
+    padding: 4px 10px !important;
+    font-size: 0.72rem !important;
+  }
+  .ops-login-regbox {
+    margin-top: 8px !important;
+    padding: 8px 10px !important;
+    font-size: 0.68rem !important;
+    line-height: 1.32 !important;
+  }
+  .ops-login-regbox .reg-title {
+    margin-bottom: 3px !important;
+    font-size: 0.68rem !important;
+  }
+  .ops-login-regbox .reg-lines {
+    gap: 3px !important;
+  }
+
+  /* Футер чітко закріплено внизу */
+  body:has(.ops-login-shell) #siteFooter {
+    flex: 0 0 auto !important;
+    position: relative !important;
+    margin-top: 0 !important;
+    padding: 5px 16px !important;
+    font-size: 0.7rem !important;
+    z-index: 40 !important;
+  }
+}
+
+/* Мобільні та планшети — скрол дозволено */
+@media (max-width: 1024px) {
+  html:has(.ops-login-shell),
+  body:has(.ops-login-shell) {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  body:has(.ops-login-shell) #siteFooter {
+    position: static !important;
+    margin-top: auto !important;
+  }
 }
 
 </style>
