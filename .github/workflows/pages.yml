@@ -1,0 +1,43 @@
+name: Deploy Ops-Reporting to Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build Tailwind CSS & replace CDN script
+        run: |
+          mkdir -p _site
+          cp -r . _site/
+          printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' > /tmp/tw.css
+          npx --yes tailwindcss@3.4.17 -i /tmp/tw.css -o _site/tailwind.min.css --content _site/index.html --minify
+          sed -i 's|<script src="https://cdn.tailwindcss.com/3.4.17"></script>|<link rel="stylesheet" href="tailwind.min.css">|' _site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
