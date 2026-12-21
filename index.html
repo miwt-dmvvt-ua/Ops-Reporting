@@ -5775,5 +5775,213 @@ React.useEffect(function(){syncFromSupabase();},[]);
 })();
 /* === END OPS MOBILE TABS BELOW SUPABASE JS V5 === */
 </script>
+
+<script>
+/* === OPS REAL ICE PARSER & AUDITOR V2 === */
+(function () {
+  function cleanText(v) {
+    if (v === null || v === undefined) return "";
+    return String(v).replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function isDash(v) {
+    const s = cleanText(v);
+    return !s || /^[—–\-]+$/.test(s) || /^(н\/д|n\/a|null|undefined)$/i.test(s);
+  }
+
+  function detectKind(name, status) {
+    const n = cleanText(name).toLowerCase();
+    const st = cleanText(status).toLowerCase();
+    if (n.includes("канал") || n.includes("бдлк") || n.includes("хмк") || st.includes("відкрито для руху")) {
+      return "canal";
+    }
+    if (n.includes("гирло") || n.includes("мпк")) {
+      return "mouth";
+    }
+    return "port";
+  }
+
+  function parseWaterLevel(raw) {
+    const s = cleanText(raw);
+    if (isDash(s)) return { value: null, raw: s, ok: false, reason: "missing_water_level" };
+    const m = s.match(/([+-]?\d+(?:[.,]\d+)?)\s*(см|cm|м)?/i);
+    if (!m) return { value: null, raw: s, ok: false, reason: "bad_water_level_format" };
+    const num = Number(m[1].replace(",", "."));
+    const unit = (m[2] || "см").toLowerCase();
+    const cm = unit === "м" ? num * 100 : num;
+    const sane = cm >= -300 && cm <= 1500;
+    return { value: cm, unit: "см", raw: s, ok: sane, reason: sane ? null : "out_of_range_water_level" };
+  }
+
+  function parseIce(raw) {
+    const s = cleanText(raw);
+    if (isDash(s)) return { value: null, raw: s, ok: false, reason: "missing_ice" };
+    const low = s.toLowerCase();
+    const noIce = low.includes("льоду немає") || low.includes("чисто") || low.includes("вільно від льоду");
+    return { value: s, noIce, raw: s, ok: s.length >= 2, reason: null };
+  }
+
+  function parseTemp(raw) {
+    if (raw === null || raw === undefined) return null;
+    const m = String(raw).match(/([+-]?\s*\d+(?:[.,]\d+)?)/);
+    if (!m) return null;
+    const val = Number(m[1].replace(/\s+/g, "").replace(",", "."));
+    return Number.isFinite(val) && val >= -45 && val <= 50 ? val : null;
+  }
+
+  function parseMetBundle(raw) {
+    const s = cleanText(raw);
+    const issues = [];
+    if (isDash(s)) {
+      return { wind: null, airTemp: null, waterTemp: null, visibility: null, raw: s, ok: false, issues: ["missing_met"] };
+    }
+
+    // Вітер: "S = 5 м/с", "SSW = 2-4 м/с", "S = 1 бал"
+    let wind = null;
+    const windMatch = s.match(/вітер\s*[:=]?\s*([a-zа-яіїєґ/\-](1, 6))?\s*[=:]?\s*([\d.,]+(?:\s*[-–]\s*[\d.,]+)?\s*(?:м\/с|бал(?:ів|и)?|кт|kn)?)/i);
+    if (windMatch) {
+      wind = cleanText(((windMatch[1] || "") + " " + (windMatch[2] || "")));
+    } else {
+      issues.push("wind_unparsed");
+    }
+
+    // Температура повітря
+    let airTemp = null;
+    const airMatch = s.match(/т\s*\.?\s*пов(?:ітря)?\s*[:=]?\s*([+-]?\s*\d+(?:[.,]\d+)?)/i);
+    if (airMatch) {
+      airTemp = parseTemp(airMatch[1]);
+      if (airTemp === null) issues.push("air_temp_range");
+    } else {
+      issues.push("air_temp_missing");
+    }
+
+    // Температура води
+    let waterTemp = null;
+    const waterMatch = s.match(/т\s*\.?\s*вод[иі]?\s*[:=]?\s*([+-]?\s*\d+(?:[.,]\d+)?)/i);
+    if (waterMatch) {
+      waterTemp = parseTemp(waterMatch[1]);
+      if (waterTemp === null) issues.push("water_temp_range");
+    } else {
+      issues.push("water_temp_missing");
+    }
+
+    // Видимість: "500-1000 м", "1-2 км", "0,1 км"
+    let visibility = null;
+    const visMatch = s.match(/вид(?:им(?:ість)?)?\s*[:=]?\s*([\d.,]+(?:\s*[-–]\s*[\d.,]+)?\s*(?:км|м))/i);
+    if (visMatch) {
+      visibility = cleanText(visMatch[1]);
+    } else {
+      issues.push("visibility_missing");
+    }
+
+    const okCount = [wind, airTemp, waterTemp, visibility].filter((x) => x !== null).length;
+    return {
+      wind,
+      airTemp,
+      waterTemp,
+      visibility,
+      raw: s,
+      ok: okCount >= 3 && issues.length === 0,
+      partialOk: okCount >= 2,
+      issues
+    };
+  }
+
+  function parseVessels(raw) {
+    const s = cleanText(raw);
+    if (isDash(s)) return { items: [], raw: s, ok: false, reason: "no_vessels" };
+    const items = s.split(/[,;]+/).map((x) => cleanText(x)).filter(Boolean);
+    return { items, raw: s, ok: items.length > 0, reason: null };
+  }
+
+  window.__opsParseIceBulletin = function (rows) {
+    if (!Array.isArray(rows) || rows.length < 2) {
+      return { items: [], summary: { qualityPct: 0, completenessPct: 0, issues: ["empty_table"] } };
+    }
+
+    const dataRows = rows.slice(1).filter((r) => Array.isArray(r) && r.some((c) => !isDash(c)));
+    const items = [];
+    let checksTotal = 0;
+    let checksPassed = 0;
+    let checksPresent = 0;
+    const allIssues = [];
+
+    for (const row of dataRows) {
+      const nameRaw = cleanText(row[0]);
+      const statusRaw = cleanText(row[5]);
+      const kind = detectKind(nameRaw, statusRaw);
+
+      const wl = parseWaterLevel(row[1]);
+      const ice = parseIce(row[2]);
+      const met = parseMetBundle(row[3]);
+      const ves = parseVessels(row[4]);
+      const statusOk = !isDash(statusRaw);
+
+      const rowIssues = [];
+      if (!nameRaw) rowIssues.push("missing_name");
+      if (!statusOk) rowIssues.push("missing_status");
+
+      // Обов'язковість залежить від типу об'єкта
+      const reqWeather = kind === "port";
+      const reqVessels = kind === "port";
+
+      const fieldChecks = [
+        { key: "status", required: true, present: statusOk, ok: statusOk },
+        { key: "water_level", required: reqWeather, present: !isDash(row[1]), ok: wl.ok },
+        { key: "ice", required: reqWeather, present: !isDash(row[2]), ok: ice.ok },
+        { key: "wind", required: reqWeather, present: !!met.wind, ok: !!met.wind },
+        { key: "air_temp", required: reqWeather, present: met.airTemp !== null, ok: met.airTemp !== null },
+        { key: "water_temp", required: reqWeather, present: met.waterTemp !== null, ok: met.waterTemp !== null },
+        { key: "visibility", required: reqWeather, present: !!met.visibility, ok: !!met.visibility },
+        { key: "vessels", required: reqVessels, present: ves.ok, ok: ves.ok }
+      ];
+
+      for (const fc of fieldChecks) {
+        if (!fc.required && !fc.present) continue; // не штрафуємо канал за відсутність метео/суден
+        checksTotal += 1;
+        if (fc.present) checksPresent += 1;
+        if (fc.ok) checksPassed += 1;
+        else rowIssues.push(fc.key + "_failed");
+      }
+
+      if (kind === "port" && Array.isArray(met.issues)) {
+        for (const mi of met.issues) {
+          if (!rowIssues.includes(mi)) rowIssues.push(mi);
+        }
+      }
+
+      rowIssues.forEach((iss) => allIssues.push(nameRaw + ": " + iss));
+
+      items.push({
+        name: nameRaw,
+        kind,
+        status: statusRaw,
+        waterLevel: wl,
+        ice,
+        met,
+        vessels: ves,
+        issues: rowIssues
+      });
+    }
+
+    const qualityPct = checksTotal ? Math.round((checksPassed / checksTotal) * 100) : 100;
+    const completenessPct = checksTotal ? Math.round((checksPresent / checksTotal) * 100) : 100;
+
+    return {
+      items,
+      summary: {
+        rowsCount: items.length,
+        portsCount: items.filter((x) => x.kind === "port").length,
+        canalsCount: items.filter((x) => x.kind === "canal").length,
+        qualityPct,
+        completenessPct,
+        issuesCount: allIssues.length,
+        issues: allIssues
+      }
+    };
+  };
+})();
+/* === END OPS REAL ICE PARSER & AUDITOR V2 === */
+</script>
 </body>
 </html>
