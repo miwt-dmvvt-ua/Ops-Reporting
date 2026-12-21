@@ -2073,6 +2073,79 @@ body:has(.ops-login-shell) #appRoot {
   }
 }
 /* === END OPS MOBILE TABS & SUPABASE STATUS ISOLATION PATCH === */
+
+/* === OPS MOBILE TABS & SUPABASE STATUS V2 === */
+@media (max-width: 900px) {
+  [data-ops-tabs-wrap="1"],
+  .ops-tabs-row,
+  .ops-nav-row,
+  .tabs-header {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Віджет статусу та оновлення — окремий компактний рядок, не тисне вкладки */
+  [data-ops-status-widget="1"],
+  .ops-supabase-pill,
+  .ops-db-status,
+  .supabase-status,
+  [class*="supabase"] {
+    order: -1 !important;
+    position: static !important;
+    float: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    align-self: flex-start !important;
+    max-width: 100% !important;
+    width: fit-content !important;
+    flex: 0 0 auto !important;
+    z-index: 1 !important;
+  }
+
+  /* Смуга вкладок — повна ширина, зручний горизонтальний скрол */
+  .ops-tabs-bar,
+  .ops-nav-tabs,
+  .tabs-bar,
+  .nav-tabs,
+  [role="tablist"],
+  [data-ops-tablist="1"] {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    padding: 6px 8px !important;
+    margin-left: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .ops-tabs-bar > button,
+  .ops-tabs-bar > a,
+  .ops-nav-tabs > button,
+  .ops-nav-tabs > a,
+  .tabs-bar > button,
+  .nav-tabs > button,
+  [role="tablist"] > [role="tab"],
+  [data-ops-tablist="1"] > button,
+  [data-ops-tablist="1"] > a {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    min-height: 42px !important;
+    padding: 0 12px !important;
+  }
+}
+/* === END OPS MOBILE TABS & SUPABASE STATUS V2 === */
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -5411,5 +5484,71 @@ React.useEffect(function(){syncFromSupabase();},[]);
   ReactDOM.createRoot($("appRoot")).render(h(App));
 })();
 </script>
+
+/* === OPS MOBILE TABS & SUPABASE STATUS HELPER V2 === */
+(function () {
+  function syncMobileTabsLayout() {
+    var isMobile = window.innerWidth <= 900;
+    var candidates = document.querySelectorAll(
+      '[role="tablist"], .ops-tabs-bar, .ops-nav-tabs, .tabs-bar, .nav-tabs'
+    );
+    candidates.forEach(function (list) {
+      if (!list || !list.parentElement) return;
+      var parent = list.parentElement;
+      var statusEl = null;
+
+      // Шукаємо віджет статусу серед сусідів або всередині списку
+      Array.prototype.forEach.call(parent.children, function (el) {
+        if (el === list) return;
+        var txt = (el.textContent || '').toLowerCase();
+        if (txt.indexOf('supabase') !== -1 || txt.indexOf('звітів') !== -1 || el.querySelector('button')) {
+          if (txt.indexOf('supabase') !== -1) statusEl = el;
+        }
+      });
+
+      if (!statusEl) {
+        Array.prototype.forEach.call(list.children, function (el) {
+          var txt = (el.textContent || '').toLowerCase();
+          if (txt.indexOf('supabase') !== -1) statusEl = el;
+        });
+      }
+
+      if (!isMobile) {
+        list.removeAttribute('data-ops-tablist');
+        parent.removeAttribute('data-ops-tabs-wrap');
+        if (statusEl) statusEl.removeAttribute('data-ops-status-widget');
+        return;
+      }
+
+      list.setAttribute('data-ops-tablist', '1');
+      if (statusEl) {
+        statusEl.setAttribute('data-ops-status-widget', '1');
+        if (statusEl.parentElement === list) {
+          var wrap = parent.getAttribute('data-ops-tabs-wrap') ? parent : document.createElement('div');
+          if (wrap !== parent) {
+            wrap.setAttribute('data-ops-tabs-wrap', '1');
+            parent.insertBefore(wrap, list);
+            wrap.appendChild(statusEl);
+            wrap.appendChild(list);
+          }
+        } else {
+          parent.setAttribute('data-ops-tabs-wrap', '1');
+        }
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncMobileTabsLayout);
+  } else {
+    syncMobileTabsLayout();
+  }
+  window.addEventListener('resize', syncMobileTabsLayout, { passive: true });
+  var obs = new MutationObserver(function () {
+    syncMobileTabsLayout();
+  });
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+})();
+/* === END OPS MOBILE TABS & SUPABASE STATUS HELPER V2 === */
 </body>
 </html>
