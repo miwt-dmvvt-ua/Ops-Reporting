@@ -23,9 +23,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 :root{
   --navy:#0f2744;
@@ -196,19 +193,58 @@ input:focus,select:focus,textarea:focus{
 [data-theme=light] #siteHeader [class*="bg-[#14375f]"],[data-theme=light] #siteHeader [class*="bg-[#1a3a5c]"]{background:#e6eef8!important}
 [data-theme=light] #siteFooter{background:#fff!important;color:#334155!important;box-shadow:none}
 
-/* Dark theme */
-[data-theme=dark]{color-scheme:dark;--bg:#050a14;--bg-body:#050a14;--card:#0b1324;--bg-card:#0b1324;--text:#f8fafc;--text-primary:#f8fafc;--muted:#94a3b8;--text-muted:#94a3b8;--bd:#1e293b;--border:#1e293b}
-[data-theme=dark] :is(#siteHeader,.hero){background:linear-gradient(135deg,#020617,#0f2744)!important;color:#fff}
+/* Dark theme — повна палітра для всіх карток, бейджів, алертів, таблиць і графіків */
+[data-theme=dark]{
+  color-scheme:dark;
+  --navy:#38bdf8;--navy-light:#0284c7;--navy-mid:#0f2744;
+  --bg:#050a14;--bg-body:#050a14;--card:#0b1324;--bg-card:#0b1324;--bg-muted:#111c33;
+  --text:#f8fafc;--text-primary:#f8fafc;--text-secondary:#cbd5e1;--muted:#94a3b8;--text-muted:#94a3b8;
+  --bd:#1e293b;--border:#1e293b;--border-subtle:#1e293b;
+}
+[data-theme=dark] :is(#siteHeader,.hero){background:linear-gradient(135deg,#020617,#0f2744)!important;color:#f8fafc}
 [data-theme=dark] #siteHeader{border-bottom-color:var(--accent)}
-[data-theme=dark] #siteHeader :is([class*="bg-[#0a1c33]"],[class*="bg-[#14375f]"],[class*="bg-[#0a1c33]"],[class*="bg-[#1a3a5c]"]){background:#020617!important}
+[data-theme=dark] #siteHeader :is([class*="bg-[#0a1c33]"],[class*="bg-[#14375f]"],[class*="bg-[#1a3a5c]"]){background:#020617!important}
+[data-theme=dark] #authActionBtn{background:#0f172a!important;color:#f8fafc!important;border:1px solid #334155!important}
+[data-theme=dark] #authActionBtn:hover{background:#1e293b!important}
 [data-theme=dark] #siteFooter{background:#020617!important;color:#f8fafc!important;border-top-color:var(--accent)}
-[data-theme=dark] .bg-white,[data-theme=dark] .card{background:var(--card)!important;border-color:var(--bd)!important}
-[data-theme=dark] :is(.bg-slate-50,.bg-slate-100){background:#0f172a!important;border-color:#1e293b!important}
+[data-theme=dark] .card{background:var(--card)!important;border-color:var(--bd)!important;color:var(--text-primary)}
+[data-theme=dark] :is(.bg-white,[class*="bg-white/"]){background:#0f172a!important;border-color:var(--bd)!important}
+[data-theme=dark] :is(.bg-slate-50,[class*="bg-slate-50/"],.bg-slate-100,.bg-slate-200){background:#111c33!important;border-color:#1e293b!important}
+[data-theme=dark] [class*="bg-sky-50"],[data-theme=dark] [class*="bg-cyan-50"]{background:rgba(14,165,233,.13)!important}
+[data-theme=dark] [class*="bg-emerald-50"]{background:rgba(16,185,129,.13)!important}
+[data-theme=dark] [class*="bg-amber-50"]{background:rgba(245,158,11,.13)!important}
+[data-theme=dark] [class*="bg-rose-50"],[data-theme=dark] [class*="bg-red-50"]{background:rgba(244,63,94,.14)!important}
+[data-theme=dark] [class*="bg-violet-50"]{background:rgba(139,92,246,.14)!important}
+[data-theme=dark] .bg-sky-100,[data-theme=dark] .bg-cyan-100{background:rgba(14,165,233,.22)!important}
+[data-theme=dark] .bg-emerald-100{background:rgba(16,185,129,.22)!important}
+[data-theme=dark] .bg-amber-100{background:rgba(245,158,11,.22)!important}
+[data-theme=dark] .bg-rose-100{background:rgba(244,63,94,.22)!important}
+[data-theme=dark] button.bg-\[\#0f2744\],
+[data-theme=dark] button.bg-\[\#0284c7\]{background:#0284c7!important;color:#ffffff!important;border-color:#0ea5e9!important}
+[data-theme=dark] button.bg-\[\#0f2744\]:hover,
+[data-theme=dark] button.bg-\[\#0284c7\]:hover{background:#0ea5e9!important}
 [data-theme=dark] :is(input,select,textarea){background:#0f172a!important;color:#f8fafc!important;border-color:#334155!important}
-[data-theme=dark] .text-slate-500,[data-theme=dark] .text-slate-600{color:#94a3b8!important}
-[data-theme=dark] .text-slate-700,[data-theme=dark] .text-slate-900,[data-theme=dark] [class*="text-[#0f2744]"],[data-theme=dark] [class*="text-[#0f2744]"]{color:#f1f5f9!important}
-[data-theme=dark] .border-slate-200,[data-theme=dark] .border-slate-100{border-color:#1e293b!important}
-[data-theme=dark] table thead, [data-theme=dark] thead.bg-slate-100{background:#1a3a5c!important}
+[data-theme=dark] :is(.text-slate-400,.text-slate-500,.text-slate-600){color:#94a3b8!important}
+[data-theme=dark] :is(.text-slate-700,.text-slate-800,.text-slate-900,[class*="text-[#0f2744]"],[class*="text-[#0f3d6e]"]){color:#f1f5f9!important}
+[data-theme=dark] :is(.text-sky-700,.text-sky-800,.text-sky-900,.text-cyan-900,[class*="text-[#0284c7]"]){color:#7dd3fc!important}
+[data-theme=dark] :is(.text-emerald-700,.text-emerald-800){color:#6ee7b7!important}
+[data-theme=dark] :is(.text-amber-600,.text-amber-700,.text-amber-800,.text-amber-900){color:#fcd34d!important}
+[data-theme=dark] :is(.text-rose-600,.text-rose-700,.text-rose-800,.text-rose-900,.text-red-800){color:#fda4af!important}
+[data-theme=dark] .text-violet-900{color:#c4b5fd!important}
+[data-theme=dark] :is(.border-slate-100,.border-slate-200,.border-slate-300,.divide-y>*+*){border-color:#1e293b!important}
+[data-theme=dark] :is(.border-sky-100,.border-sky-200,.border-cyan-100){border-color:rgba(14,165,233,.35)!important}
+[data-theme=dark] .border-emerald-200{border-color:rgba(16,185,129,.35)!important}
+[data-theme=dark] :is(.border-amber-100,.border-amber-200,.border-amber-300){border-color:rgba(245,158,11,.35)!important}
+[data-theme=dark] :is(.border-rose-200,.border-rose-300,.border-red-300){border-color:rgba(244,63,94,.4)!important}
+[data-theme=dark] .border-violet-100{border-color:rgba(139,92,246,.35)!important}
+[data-theme=dark] :is(.hover\:bg-slate-50,[class*="hover:bg-slate-50/"],.hover\:bg-slate-100,.hover\:bg-slate-200,.hover\:bg-white):hover{background:#17253e!important}
+[data-theme=dark] table thead,[data-theme=dark] thead.bg-slate-100,[data-theme=dark] thead.sticky{background:#162d4c!important;color:#f1f5f9!important}
+[data-theme=dark] table tbody tr:hover{background:rgba(56,189,248,.07)!important}
+[data-theme=dark] .recharts-cartesian-grid line{stroke:#1e293b!important}
+[data-theme=dark] .recharts-cartesian-axis-tick-value,[data-theme=dark] .recharts-legend-item-text{fill:#94a3b8!important;color:#cbd5e1!important}
+[data-theme=dark] .recharts-label-list text{fill:#f1f5f9!important}
+[data-theme=dark] .recharts-default-tooltip{background:#0f172a!important;border-color:#334155!important;color:#f8fafc!important}
+[data-theme=dark] svg.max-h-\[345px\]{filter:brightness(.86) contrast(1.06)}
 
 @keyframes pulseRing{0%{r:7;opacity:.85}100%{r:17;opacity:0}}.pulse-ring{animation:pulseRing 1.8s ease-out infinite}
 @keyframes gisPulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.1);opacity:0}}.gis-pulse{width:22px;height:22px;border-radius:50%;border:2.5px solid #dc2626;background:rgba(220,38,38,.25);animation:gisPulse 1.6s ease-out infinite}
@@ -430,7 +466,6 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
   async function downloadDocxFromHtml(filename,html){
     if(!window.JSZip)throw new Error("Бібліотека DOCX недоступна. Перевірте підключення до CDN.");
     var parsed=new DOMParser().parseFromString('<html><body>'+html+'</body></html>','text/html'),zip=new JSZip(),imageRels=[],imageCount=0;
-    function xmlEsc(v){return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
     function run(text,bold){return '<w:r>'+(bold?'<w:rPr><w:b/></w:rPr>':'')+'<w:t xml:space="preserve">'+xmlEsc(text)+'</w:t></w:r>';}
     function para(text,bold){return '<w:p><w:pPr><w:spacing w:after="100"/></w:pPr>'+run(text,bold)+'</w:p>';}
     function imageParagraph(img){
@@ -545,7 +580,6 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
       var cFields = rep.rawPayload?.customFields || [];
       body = '<div style="text-align:center;font-weight:bold;font-size:13pt">'+escHtml(rep.enterprise?.name||rep.enterprise?.shortName||"")+'</div><div style="text-align:center;margin:6pt 0 12pt 0"><b>'+escHtml(rep.title)+'</b><br/>Станом на '+escHtml(rep.reportTime)+' '+escHtml(dmy)+'</div><table style="width:100%;border-collapse:collapse;font-size:11pt"><tr><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9">Показник</th><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9;width:18%">За добу</th><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9;width:18%">Накопичувально</th><th style="border:1pt solid #000;padding:5pt;background:#f1f5f9">Примітка</th></tr>'+cFields.map(function(f){return '<tr><td style="border:1pt solid #000;padding:4pt 6pt">'+escHtml(f.label)+'</td><td style="border:1pt solid #000;padding:4pt 6pt;text-align:center">'+escHtml(f.daily)+'</td><td style="border:1pt solid #000;padding:4pt 6pt;text-align:center">'+escHtml(f.total)+'</td><td style="border:1pt solid #000;padding:4pt 6pt">'+escHtml(f.note)+'</td></tr>';}).join("")+'</table><p style="margin-top:10pt">'+escHtml(rep.summaryNotes||"")+'</p><p style="margin-top:14pt"><b>Відповідальний:</b> '+escHtml(rep.dispatcherName||"")+'</p>';
     }
-    var docHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page{size:A4;margin:1.8cm 1.8cm 1.8cm 2cm}body{font-family:"Times New Roman",serif;font-size:11.5pt;line-height:1.25;color:#000}</style></head><body>'+body+'</body></html>';
     downloadDocxFromHtml((rep.enterprise?.code||"REPORT")+"_"+normDateStr(rep.reportDate)+".docx",body).catch(function(e){alert("Не вдалося сформувати DOCX: "+e.message);});
   }
 
@@ -594,7 +628,6 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
       if(!subReps.length) html+='<p>Звітів за обраний період та підприємство не знайдено.</p>';
     }
     var footers='<div style="mso-element:footer" id="ff1"><p class="MsoFooter" style="margin:0;font-size:8.5pt;color:#64748b">Система оперативної морської звітності Ops-Reporting · Департамент морського та внутрішнього водного транспорту</p></div><div style="mso-element:footer" id="f1"><table style="width:100%;border-collapse:collapse;border-top:1pt solid #c59b27"><tr><td style="padding-top:4pt;font-size:8.5pt;color:#475569">Міністерство з відновлення, інфраструктури та транспорту України · Департамент морського та внутрішнього водного транспорту</td><td style="padding-top:4pt;font-size:9pt;color:#0f2744;font-weight:bold;text-align:right">Сторінка <!--[if supportFields]><span style="mso-element:field-begin"></span> PAGE <span style="mso-element:field-separator"></span><![endif]-->2<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]--> з <!--[if supportFields]><span style="mso-element:field-begin"></span> NUMPAGES <span style="mso-element:field-separator"></span><![endif]-->3<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]--></td></tr></table></div>';
-    var doc='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page Section1{size:29.7cm 21.0cm;mso-page-orientation:landscape;margin:1.3cm 1.4cm 1.6cm 1.4cm;mso-title-page:yes;mso-footer:f1;mso-first-footer:ff1}div.Section1{page:Section1}body{font-family:"Times New Roman",serif;font-size:10.5pt;color:#0f172a;line-height:1.25}</style></head><body><div class="Section1">'+html+footers+'</div></body></html>';
     downloadDocxFromHtml("Ops-Reporting_Executive_"+(mode==="date"?targetDate:(dateFrom+"_"+dateTo))+".docx",html+footers).catch(function(e){alert("Не вдалося сформувати DOCX: "+e.message);});
   }
 
@@ -1342,10 +1375,6 @@ function App(){
     var _mailLogs=React.useState([]),mailLogs=_mailLogs[0],setMailLogs=_mailLogs[1];
     var _mailDraft=React.useState({email_address:"",label:"",enterprise_hint:"auto",sync_from_date:new Date().getFullYear()+"-01-01"}),mailDraft=_mailDraft[0],setMailDraft=_mailDraft[1];
     var _mailMsg=React.useState(""),mailMsg=_mailMsg[0],setMailMsg=_mailMsg[1];
-    var _mailSources=React.useState([]),mailSources=_mailSources[0],setMailSources=_mailSources[1];
-    var _mailLogs=React.useState([]),mailLogs=_mailLogs[0],setMailLogs=_mailLogs[1];
-    var _mailDraft=React.useState({email_address:"",label:"",enterprise_hint:"auto",sync_from_date:new Date().getFullYear()+"-01-01"}),mailDraft=_mailDraft[0],setMailDraft=_mailDraft[1];
-    var _mailMsg=React.useState(""),mailMsg=_mailMsg[0],setMailMsg=_mailMsg[1];
 
     var _editSchemaEntId=React.useState(null),editSchemaEntId=_editSchemaEntId[0],setEditSchemaEntId=_editSchemaEntId[1];
     var _schemaDraft=React.useState([]),schemaDraft=_schemaDraft[0],setSchemaDraft=_schemaDraft[1];
@@ -1379,10 +1408,6 @@ function App(){
         if(!propRes.error)setProposals(propRes.data||[]); else setModuleMsg("Модулі пропозицій очікують застосування SQL-пакета V2.");
         if(!auditRes.error)setAuditEvents(auditRes.data||[]);
         if(!schedRes.error)setReportSchedules(schedRes.data||[]);
-        var msRes=await sb.from("mail_ingest_sources").select("*").order("id",{ascending:true});
-        var mlRes=await sb.from("mail_ingest_logs").select("*").order("processed_at",{ascending:false}).limit(30);
-        if(!msRes.error)setMailSources(msRes.data||[]);
-        if(!mlRes.error)setMailLogs(mlRes.data||[]);
         var entMap={}, mappedEnts=(entRes.data||[]).map(function(e){entMap[e.id]=e;return{id:e.id,code:e.code,name:e.name,shortName:e.short_name,category:e.category,description:e.description,isActive:e.is_active,pass:e.access_passcode_hash||null,hasPasscode:Boolean(e.access_passcode_hash),formSchema:e.form_schema||null};});
         var mappedReps=(repRes.data||[]).map(function(r){return mapReport(r,entMap);}), next={adminPass:ADMIN_PASS_HASH,enterprises:mappedEnts.length?mappedEnts:db.enterprises,reports:mappedReps};
         saveDb(next); setDb(next);
@@ -1393,41 +1418,40 @@ function App(){
     }
 
     
+    async function fetchPortWeather(isCancelled){
+      setPortWeather(function(prev){return Object.assign({},prev,{loading:true,error:null});});
+      try{
+        var items=[];
+        for(var i=0;i<WEATHER_PORTS.length;i++){
+          var wp=WEATHER_PORTS[i];
+          var url="https://api.open-meteo.com/v1/forecast?latitude="+wp.lat+"&longitude="+wp.lng+"&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&forecast_days=3&timezone=Europe%2FKyiv";
+          var res=await fetch(url);
+          if(!res.ok) throw new Error("Open-Meteo HTTP "+res.status);
+          var data=await res.json();
+          var cur=data.current||{}, daily=data.daily||{};
+          items.push({
+            name:wp.name, lat:wp.lat, lng:wp.lng,
+            temp:cur.temperature_2m, wind:cur.wind_speed_10m, windDir:cur.wind_direction_10m, code:cur.weather_code,
+            daily:(daily.time||[]).map(function(d,idx){
+              return {date:d, tMax:daily.temperature_2m_max&&daily.temperature_2m_max[idx], tMin:daily.temperature_2m_min&&daily.temperature_2m_min[idx], precip:daily.precipitation_sum&&daily.precipitation_sum[idx], windMax:daily.wind_speed_10m_max&&daily.wind_speed_10m_max[idx], code:daily.weather_code&&daily.weather_code[idx]};
+            })
+          });
+        }
+        if(!isCancelled||!isCancelled()){
+          setPortWeather({loading:false,error:null,updatedAt:new Date().toISOString(),items:items});
+          try{
+            var dayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Kyiv"});
+            localStorage.setItem("ops_ice_daily_v1", JSON.stringify({date:dayKey, at:new Date().toISOString(), ports:items.length}));
+          }catch(e){}
+        }
+      }catch(ex){
+        if(!isCancelled||!isCancelled()) setPortWeather({loading:false,error:String(ex.message||ex),updatedAt:null,items:[]});
+      }
+    }
     React.useEffect(function(){
       var cancelled=false;
-      async function loadWeather(){
-        setPortWeather(function(prev){return Object.assign({},prev,{loading:true,error:null});});
-        try{
-          var items=[];
-          for(var i=0;i<WEATHER_PORTS.length;i++){
-            var wp=WEATHER_PORTS[i];
-            var url="https://api.open-meteo.com/v1/forecast?latitude="+wp.lat+"&longitude="+wp.lng+"&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&forecast_days=3&timezone=Europe%2FKyiv";
-            var res=await fetch(url);
-            if(!res.ok) throw new Error("Open-Meteo HTTP "+res.status);
-            var data=await res.json();
-            var cur=data.current||{};
-            var daily=data.daily||{};
-            items.push({
-              name:wp.name, lat:wp.lat, lng:wp.lng,
-              temp:cur.temperature_2m, wind:cur.wind_speed_10m, windDir:cur.wind_direction_10m, code:cur.weather_code,
-              daily:(daily.time||[]).map(function(d,idx){
-                return {date:d, tMax:daily.temperature_2m_max&&daily.temperature_2m_max[idx], tMin:daily.temperature_2m_min&&daily.temperature_2m_min[idx], precip:daily.precipitation_sum&&daily.precipitation_sum[idx], windMax:daily.wind_speed_10m_max&&daily.wind_speed_10m_max[idx], code:daily.weather_code&&daily.weather_code[idx]};
-              })
-            });
-          }
-          if(!cancelled){
-            setPortWeather({loading:false,error:null,updatedAt:new Date().toISOString(),items:items});
-            try{
-              var dayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Kyiv"});
-              localStorage.setItem("ops_ice_daily_v1", JSON.stringify({date:dayKey, at:new Date().toISOString(), ports:items.length}));
-            }catch(e){}
-          }
-        }catch(ex){
-          if(!cancelled) setPortWeather({loading:false,error:String(ex.message||ex),updatedAt:null,items:[]});
-        }
-      }
-      loadWeather();
-      var t=setInterval(loadWeather, 30*60*1000);
+      fetchPortWeather(function(){return cancelled;});
+      var t=setInterval(function(){fetchPortWeather(function(){return cancelled;});}, 30*60*1000);
       return function(){cancelled=true; clearInterval(t);};
     },[]);
 
@@ -1521,27 +1545,24 @@ React.useEffect(function(){syncFromSupabase();},[]);
       var rid=rep.id;
       // Льодовий бюлетень Л, раніше збережений з ХИБНОЮ датою/часом (стара версія парсера), не повинен блокувати
       // повторне завантаження того ж файлу: у такому разі запис оновлюється правильними даними.
-      var isIceRep=Boolean(rep.rawPayload&&rep.rawPayload.iceBulletin)||rep.reportType==="ampu_ice";
+      var isIceObj=function(x){return Boolean(x&&((x.rawPayload&&x.rawPayload.iceBulletin)||(x.raw_payload&&x.raw_payload.iceBulletin)))||x.reportType==="ampu_ice"||x.report_type==="ampu_ice";};
+      var isIceRep=isIceObj(rep);
       var sameStamp=function(d,t){return normDateStr(d)===normDateStr(rep.reportDate)&&String(t||"")===String(rep.reportTime||"");};
       if(!isUpdate){
         var localDup=db.reports.find(function(x){
-          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && Boolean(x.rawPayload&&x.rawPayload.iceBulletin)===isIceRep && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
+          return x.enterpriseId===rep.enterpriseId && ((x.reportType===rep.reportType && isIceObj(x)===isIceRep && normDateStr(x.reportDate)===normDateStr(rep.reportDate) && x.reportTime===rep.reportTime) || (rep.sourceFilename && x.sourceFilename===rep.sourceFilename));
         });
         if(localDup && isIceRep && rep.sourceFilename && localDup.sourceFilename===rep.sourceFilename && localDup.rawPayload&&localDup.rawPayload.iceBulletin && (!sameStamp(localDup.reportDate,localDup.reportTime)||localDup.rawPayload.iceBulletin.documentNumber!==rep.rawPayload.iceBulletin.documentNumber)){
-          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&Boolean(x.rawPayload&&x.rawPayload.iceBulletin)&&sameStamp(x.reportDate,x.reportTime);});
+          var clash=db.reports.find(function(x){return x.id!==localDup.id&&x.enterpriseId===rep.enterpriseId&&x.reportType===rep.reportType&&isIceObj(x)&&sameStamp(x.reportDate,x.reportTime);});
           if(!clash){ isUpdate=true; rid=localDup.id; localDup=null; }
         }
         if(localDup) throw new Error("Дублікат: звіт за "+rep.reportDate+" "+rep.reportTime+" вже існує (ID #"+localDup.id+"). Для правок натисніть «✏️ Коригувати».");
       }
       if(!isUpdate){
-        // Льодовий бюлетень Л і звичайний бюлетень АМПУ мають один report_type, тому дублікатом вважається
-        // лише запис ТОГО Ж ВИДУ (інакше Л за дату, на яку вже є звичайний бюлетень, відхиляється як «дублікат»).
-        var dupQ=await sb.from("operational_reports").select("id,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(50);
+        var dupQ=await sb.from("operational_reports").select("id,report_type,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("report_type",rep.reportType).eq("report_date",rep.reportDate).eq("report_time",rep.reportTime).limit(50);
         if(dupQ.error) throw dupQ.error;
         var dupAny=(dupQ.data||[]);
-        // Після FIX_ICE_AMPU_SLOT.sql лід і звичайний АМПУ можуть ділити дату/час.
-        // Дублікат — лише той самий вид (лід↔лід або звичайний↔звичайний).
-        var dupSame=dupAny.filter(function(x){return Boolean(x.raw_payload&&x.raw_payload.iceBulletin)===isIceRep;});
+        var dupSame=dupAny.filter(function(x){return isIceObj(x)===isIceRep;});
         if(dupSame.length) throw new Error("Дублікат у Supabase: "+(isIceRep?"льодовий Л-1":"звіт")+" за "+rep.reportDate+" "+rep.reportTime+" вже є (ID #"+dupSame[0].id+"). Для правок — «✏️ Коригувати».");
         if(rep.sourceFilename){
           var fQ=await sb.from("operational_reports").select("id,report_date,report_time,raw_payload").eq("enterprise_id",rep.enterpriseId).eq("source_filename",rep.sourceFilename).limit(1);
@@ -3254,24 +3275,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
                             h("button",{type:"button",onClick:function(){setWxChartMode("temp");},className:"px-2.5 py-1 rounded "+(wxChartMode==="temp"?"bg-white shadow text-[#0f2744] font-bold":"text-slate-600")},"🌡 Температура"),
                             h("button",{type:"button",onClick:function(){setWxChartMode("wind");},className:"px-2.5 py-1 rounded "+(wxChartMode==="wind"?"bg-white shadow text-[#0f2744] font-bold":"text-slate-600")},"💨 Вітер (м/с)")
                           ),
-                          h("button",{type:"button",onClick:function(){
-                            (async function(){
-                              setPortWeather(function(prev){return Object.assign({},prev,{loading:true,error:null});});
-                              try{
-                                var items=[];
-                                for(var i=0;i<WEATHER_PORTS.length;i++){
-                                  var wp=WEATHER_PORTS[i];
-                                  var url="https://api.open-meteo.com/v1/forecast?latitude="+wp.lat+"&longitude="+wp.lng+"&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&forecast_days=3&timezone=Europe%2FKyiv";
-                                  var res=await fetch(url);
-                                  if(!res.ok) throw new Error("HTTP "+res.status);
-                                  var data=await res.json();
-                                  var cur=data.current||{}, daily=data.daily||{};
-                                  items.push({name:wp.name,temp:cur.temperature_2m,wind:cur.wind_speed_10m,windDir:cur.wind_direction_10m,code:cur.weather_code,daily:(daily.time||[]).map(function(d,idx){return{date:d,tMax:daily.temperature_2m_max&&daily.temperature_2m_max[idx],tMin:daily.temperature_2m_min&&daily.temperature_2m_min[idx],precip:daily.precipitation_sum&&daily.precipitation_sum[idx],windMax:daily.wind_speed_10m_max&&daily.wind_speed_10m_max[idx],code:daily.weather_code&&daily.weather_code[idx]};})});
-                                }
-                                setPortWeather({loading:false,error:null,updatedAt:new Date().toISOString(),items:items});
-                              }catch(ex){ setPortWeather({loading:false,error:String(ex.message||ex),updatedAt:null,items:[]}); }
-                            })();
-                          },className:"px-2.5 py-1 rounded-lg border text-[11px] font-bold hover:bg-slate-50"},portWeather.loading?"Оновлення…":"↻ Оновити")
+                          h("button",{type:"button",onClick:function(){fetchPortWeather();},className:"px-2.5 py-1 rounded-lg border text-[11px] font-bold hover:bg-slate-50"},portWeather.loading?"Оновлення…":"↻ Оновити")
                         )
                       ),
                       portWeather.error&&h("div",{className:"text-xs text-rose-600"},"Помилка погоди: "+portWeather.error),
@@ -3408,37 +3412,6 @@ React.useEffect(function(){syncFromSupabase();},[]);
                 h("button",{type:"button",onClick:function(){exportExecutiveWord(db,"period",repDate,repFrom,repTo,repEnt);},className:"px-3.5 py-1.5 rounded-lg bg-[#0f2744] text-white font-bold hover:bg-[#12355b]"},"📑 Загальний звіт (.docx)")
               )
             )
-          )
-          ,h("div",{className:"card p-6 space-y-4"},
-            h("div",{className:"flex flex-wrap justify-between items-center gap-2"},
-              h("div",null,h("h3",{className:"text-sm font-bold text-[#0f2744]"},"📬 Автоімпорт із пошти (білий список адрес та журнал)"),h("p",{className:"text-xs text-slate-500"},"Зміни адрес і дати старту автоматично підхоплюються фоновим скриптом Outlook")),
-              h("button",{type:"button",onClick:syncFromSupabase,className:"px-3 py-1.5 border rounded-lg text-xs font-bold hover:bg-slate-50"},"↻ Оновити журнал")
-            ),
-            mailMsg&&h("div",{className:"text-xs font-semibold text-emerald-700"},mailMsg),
-            h("div",{className:"grid sm:grid-cols-5 gap-2 text-xs"},
-              h("input",{type:"email",placeholder:"Email (name@mtu.gov.ua)",value:mailDraft.email_address,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{email_address:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"}),
-              h("input",{placeholder:"Підпис / контакт",value:mailDraft.label,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{label:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"}),
-              h("select",{value:mailDraft.enterprise_hint,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{enterprise_hint:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"},h("option",{value:"auto"},"Автовизначення (МПРС/АМПУ)"),h("option",{value:"MPRS"},"КП «МПРС»"),h("option",{value:"AMPU"},"ДП «АМПУ»")),
-              h("input",{type:"date",title:"Підтягнути листи починаючи з дати",value:mailDraft.sync_from_date,onChange:function(e){setMailDraft(Object.assign({},mailDraft,{sync_from_date:e.target.value}));},className:"px-2.5 py-2 border rounded-lg"}),
-              h("button",{type:"button",onClick:async function(){
-                var em=mailDraft.email_address.trim().toLowerCase(),sb=getSupabaseClient();if(!em||!sb)return;
-                var ins=await sb.from("mail_ingest_sources").insert({email_address:em,label:mailDraft.label.trim()||em,enterprise_hint:mailDraft.enterprise_hint,sync_from_date:mailDraft.sync_from_date,is_active:true}).select().single();
-                if(ins.error){setMailMsg("Помилка: "+ins.error.message);return;}
-                setMailSources(mailSources.concat([ins.data]));setMailDraft({email_address:"",label:"",enterprise_hint:"auto",sync_from_date:new Date().getFullYear()+"-01-01"});setMailMsg("Адресу додано!");
-              },className:"px-3 py-2 bg-[#0f2744] text-white rounded-lg font-bold"},"+ Додати адресу")
-            ),
-            h("div",{className:"divide-y border rounded-xl"},mailSources.map(function(ms){
-              return h("div",{key:ms.id,className:"p-3 flex flex-wrap items-center justify-between gap-2 text-xs"},
-                h("div",{className:"min-w-[220px]"},h("div",{className:"font-bold text-[#0f2744]"},ms.email_address),h("div",{className:"text-slate-500"},ms.label||"—")),
-                h("div",{className:"flex flex-wrap items-center gap-2"},
-                  h("select",{value:ms.enterprise_hint,onChange:async function(e){var v=e.target.value,sb=getSupabaseClient();if(!sb)return;var u=await sb.from("mail_ingest_sources").update({enterprise_hint:v,updated_at:new Date().toISOString()}).eq("id",ms.id).select().single();if(!u.error)setMailSources(mailSources.map(function(x){return x.id===ms.id?u.data:x;}));},className:"px-2 py-1 border rounded"},h("option",{value:"auto"},"auto"),h("option",{value:"MPRS"},"MPRS"),h("option",{value:"AMPU"},"AMPU")),
-                  h("input",{type:"date",value:ms.sync_from_date||"",onChange:async function(e){var v=e.target.value,sb=getSupabaseClient();if(!sb||!v)return;var u=await sb.from("mail_ingest_sources").update({sync_from_date:v,updated_at:new Date().toISOString()}).eq("id",ms.id).select().single();if(!u.error)setMailSources(mailSources.map(function(x){return x.id===ms.id?u.data:x;}));},className:"px-2 py-1 border rounded"}),
-                  h("button",{type:"button",onClick:async function(){var sb=getSupabaseClient();if(!sb)return;var u=await sb.from("mail_ingest_sources").update({is_active:!ms.is_active,updated_at:new Date().toISOString()}).eq("id",ms.id).select().single();if(!u.error)setMailSources(mailSources.map(function(x){return x.id===ms.id?u.data:x;}));},className:"px-2.5 py-1 rounded font-bold "+(ms.is_active?"bg-emerald-100 text-emerald-800":"bg-slate-200 text-slate-600")},ms.is_active?"Активна":"Вимкнена"),
-                  h("button",{type:"button",onClick:async function(){if(!confirm("Видалити адресу "+ms.email_address+"?"))return;var sb=getSupabaseClient();if(!sb)return;var d=await sb.from("mail_ingest_sources").delete().eq("id",ms.id);if(!d.error)setMailSources(mailSources.filter(function(x){return x.id!==ms.id;}));},className:"px-2 py-1 text-rose-600 font-bold"},"✕")
-                )
-              );
-            })),
-            mailLogs.length>0&&h("div",{className:"overflow-x-auto border rounded-xl"},h("table",{className:"w-full text-left text-[11px]"},h("thead",null,h("tr",{className:"bg-slate-100 border-b"},h("th",{className:"p-2"},"Час"),h("th",{className:"p-2"},"Відправник"),h("th",{className:"p-2"},"Файл"),h("th",{className:"p-2"},"Статус"),h("th",{className:"p-2"},"Деталі"))),h("tbody",{className:"divide-y"},mailLogs.map(function(l){return h("tr",{key:l.id},h("td",{className:"p-2 font-mono whitespace-nowrap"},new Date(l.processed_at).toLocaleString("uk-UA")),h("td",{className:"p-2"},l.sender_email),h("td",{className:"p-2 font-semibold"},l.filename),h("td",{className:"p-2"},h("span",{className:"px-1.5 py-0.5 rounded font-bold "+(l.status==="processed"?"bg-emerald-100 text-emerald-800":l.status==="error"?"bg-rose-100 text-rose-700":"bg-slate-100 text-slate-700")},l.status)),h("td",{className:"p-2 text-rose-600"},l.error_message||""));}))))
           )
         ),
         h("div",{className:"card p-5 flex flex-wrap items-center justify-between gap-4"},
