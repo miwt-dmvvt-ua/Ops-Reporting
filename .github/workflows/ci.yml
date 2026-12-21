@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate & build CSS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download Tailwind standalone CLI
+        run: |
+          set -euo pipefail
+          curl -sL -o /tmp/tailwindcss \
+            "https://github.com/tailwindlabs/tailwindcss/releases/download/v3.4.17/tailwindcss-linux-x64"
+          chmod +x /tmp/tailwindcss
+          /tmp/tailwindcss --help >/dev/null
+
+      - name: Build optimized Tailwind CSS
+        run: |
+          set -euo pipefail
+          /tmp/tailwindcss \
+            -i ./css/input.css \
+            -o ./assets/tailwind.min.css \
+            -c ./tailwind.config.js \
+            --minify
+          ls -lh assets/tailwind.min.css
+
+      - name: Check CSS quality
+        run: node scripts/check-css.js
+
+      - name: Check app structure
+        run: python3 scripts/check-app.py
+
+      - name: Markers (login patch, no Play CDN)
+        run: |
+          set -euo pipefail
+          grep -q 'ops-login-shell' index.html
+          grep -q 'assets/tailwind.min.css' index.html
+          if grep -q 'cdn.tailwindcss.com' index.html; then
+            echo "FAIL: Play CDN Tailwind must not be in production HTML"
+            exit 1
+          fi
+          echo "Markers OK"
+
+      - name: Upload CSS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tailwind-css
+          path: assets/tailwind.min.css
+          retention-days: 7
