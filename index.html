@@ -2300,6 +2300,81 @@ body:has(.ops-login-shell) #appRoot {
   }
 }
 /* === END OPS MOBILE HEADER & TABS ISOLATION V4 === */
+
+/* === OPS MOBILE TABS BELOW SUPABASE V5 === */
+@media (max-width: 900px) {
+  [data-ops-nav-stack="1"],
+  div:has(> [role="tablist"]):has([class*="supabase"]),
+  div:has([role="tablist"]):has([class*="supabase"]) {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    padding-left: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  [data-ops-nav-stack="1"] > [data-ops-supabase-slot="1"],
+  [class*="supabase"],
+  .ops-supabase-pill,
+  .ops-db-status {
+    order: 1 !important;
+    align-self: flex-start !important;
+    margin: 0 auto 0 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    transform: none !important;
+    flex: 0 0 auto !important;
+    max-width: 100% !important;
+  }
+
+  [data-ops-nav-stack="1"] > [role="tablist"],
+  [data-ops-nav-stack="1"] > .ops-tabs-bar,
+  [data-ops-nav-stack="1"] > .ops-nav-tabs,
+  [data-ops-nav-stack="1"] > .tabs-bar,
+  [data-ops-nav-stack="1"] > .nav-tabs,
+  [role="tablist"],
+  .ops-tabs-bar,
+  .ops-nav-tabs,
+  .tabs-bar,
+  .nav-tabs {
+    order: 2 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 6px !important;
+    gap: 6px !important;
+    left: 0 !important;
+    right: auto !important;
+    transform: none !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box !important;
+  }
+
+  [role="tablist"] > *,
+  .ops-tabs-bar > *,
+  .ops-nav-tabs > *,
+  .tabs-bar > *,
+  .nav-tabs > * {
+    flex: 0 0 auto !important;
+    margin-left: 0 !important;
+    white-space: nowrap !important;
+    min-height: 40px !important;
+  }
+}
+/* === END OPS MOBILE TABS BELOW SUPABASE V5 === */
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -5640,5 +5715,65 @@ React.useEffect(function(){syncFromSupabase();},[]);
 </script>
 
 
+
+<script>
+/* === OPS MOBILE TABS BELOW SUPABASE JS V5 === */
+(function () {
+  function placeTabsBelowSupabase() {
+    var isMobile = window.innerWidth <= 900;
+    var tablists = document.querySelectorAll(
+      '[role="tablist"], .ops-tabs-bar, .ops-nav-tabs, .tabs-bar, .nav-tabs'
+    );
+
+    tablists.forEach(function (tabs) {
+      if (!tabs || !tabs.parentElement) return;
+      var parent = tabs.parentElement;
+
+      if (!isMobile) {
+        parent.removeAttribute('data-ops-nav-stack');
+        Array.prototype.forEach.call(parent.children, function (el) {
+          el.removeAttribute('data-ops-supabase-slot');
+        });
+        return;
+      }
+
+      tabs.style.marginLeft = '0px';
+      tabs.style.transform = 'none';
+
+      var supa = null;
+      Array.prototype.forEach.call(parent.children, function (el) {
+        if (el === tabs) return;
+        var txt = (el.textContent || '').toLowerCase();
+        if (txt.indexOf('supabase') !== -1 || (el.className && String(el.className).toLowerCase().indexOf('supabase') !== -1)) {
+          supa = el;
+        }
+      });
+
+      if (supa) {
+        parent.setAttribute('data-ops-nav-stack', '1');
+        supa.setAttribute('data-ops-supabase-slot', '1');
+        supa.style.marginLeft = '0px';
+        supa.style.transform = 'none';
+        if (parent.firstElementChild !== supa) {
+          parent.insertBefore(supa, parent.firstElementChild);
+        }
+        if (supa.nextElementSibling !== tabs) {
+          parent.insertBefore(tabs, supa.nextElementSibling);
+        }
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', placeTabsBelowSupabase);
+  } else {
+    placeTabsBelowSupabase();
+  }
+  window.addEventListener('resize', placeTabsBelowSupabase, { passive: true });
+  var mo = new MutationObserver(placeTabsBelowSupabase);
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+})();
+/* === END OPS MOBILE TABS BELOW SUPABASE JS V5 === */
+</script>
 </body>
 </html>
