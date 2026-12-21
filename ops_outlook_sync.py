@@ -547,7 +547,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             f"Плавзасобів: {len(all_vessels)}. Диспетчер: {dispatcher}."
         )
         return {
-            "report_type": "ampu_bulletin",
+            "report_type": "ampu_ice",
             "report_date": report_date,
             "report_time": report_time,
             "title": f"Оперативна інформація ({doc_num}) АМПУ станом на {report_time} {dmy}",
@@ -720,7 +720,7 @@ def renumber_ice_bulletin(parsed, filename, ent_id):
     try:
         rows = sb_get("operational_reports", {
             "enterprise_id": f"eq.{ent_id}",
-            "report_type": "eq.ampu_bulletin",
+            "report_type": "eq.ampu_ice",
             "report_date": f"lte.{parsed['report_date']}",
             "select": "report_date,report_time,raw_payload,source_filename",
             "order": "report_date.desc,report_time.desc",
