@@ -2146,6 +2146,85 @@ body:has(.ops-login-shell) #appRoot {
   }
 }
 /* === END OPS MOBILE TABS & SUPABASE STATUS V2 === */
+
+/* === OPS MOBILE TABS & HEADER FINAL FIX === */
+@media (max-width: 900px) {
+  /* Шапка: інструменти не виходять за правий край */
+  #siteHeader .ops-header-tools,
+  #siteHeader .ops-tools,
+  #siteHeader [class*="tools"] {
+    max-width: 100% !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  #siteHeader button,
+  #siteHeader .btn {
+    max-width: 100% !important;
+    white-space: nowrap !important;
+  }
+
+  /* Контейнер, який містить і вкладки, і статус Supabase — завжди в стовпчик */
+  div:has(> [role="tablist"]):has([class*="supabase"]),
+  div:has([role="tablist"]):has([class*="supabase"]),
+  .ops-tabs-row,
+  .ops-nav-row,
+  .tabs-header {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Віджет статусу — окремий рядок зверху, не стискає вкладки */
+  [class*="supabase"],
+  .ops-supabase-pill,
+  .ops-db-status {
+    order: -1 !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    justify-content: space-between !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Смуга вкладок — повна ширина та зручний свайп */
+  [role="tablist"],
+  .ops-tabs-bar,
+  .ops-nav-tabs,
+  .tabs-bar,
+  .nav-tabs {
+    order: 1 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px !important;
+    padding: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  [role="tablist"] > *,
+  .ops-tabs-bar > *,
+  .ops-nav-tabs > *,
+  .tabs-bar > *,
+  .nav-tabs > * {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    min-height: 40px !important;
+  }
+}
+/* === END OPS MOBILE TABS & HEADER FINAL FIX === */
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
