@@ -1,0 +1,20 @@
+{
+  "name": "ops-reporting",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ops-Reporting — оперативна звітність МПРС / АМПУ",
+  "scripts": {
+    "build:css": "npx --yes tailwindcss@3.4.17 -i ./css/input.css -o ./assets/tailwind.min.css -c ./tailwind.config.js --minify",
+    "build:css:dev": "npx --yes tailwindcss@3.4.17 -i ./css/input.css -o ./assets/tailwind.min.css -c ./tailwind.config.js",
+    "watch:css": "npx --yes tailwindcss@3.4.17 -i ./css/input.css -o ./assets/tailwind.min.css -c ./tailwind.config.js --watch",
+    "ci:css": "npm run build:css && node scripts/check-css.js",
+    "ci:app": "python3 scripts/check-app.py",
+    "ci": "npm run ci:css && npm run ci:app"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
