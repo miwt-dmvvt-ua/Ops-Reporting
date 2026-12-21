@@ -1867,6 +1867,107 @@ body:not(:has(.ops-login-shell)) .status-pill {
   }
 }
 /* === END OPS WORKSPACE FIX === */
+
+/* === OPS HEADER FULL-WIDTH & FIXED FOOTER PATCH === */
+#siteHeader,
+#siteHeader .ops-topbar,
+#siteHeader .ops-header,
+#siteHeader .ops-topbar-inner,
+#siteHeader .ops-header-inner,
+#siteHeader > div {
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  box-sizing: border-box !important;
+}
+
+#siteHeader {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 60 !important;
+}
+
+/* Верхня темна смуга: текст зліва, дата/час справа */
+#siteHeader .ops-topbar-inner,
+#siteHeader > div:first-child > div,
+#siteHeader > div:first-child {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding-left: clamp(12px, 1.8vw, 28px) !important;
+  padding-right: clamp(12px, 1.8vw, 28px) !important;
+}
+
+/* Основна біла шапка: логотип зліва, інструменти справа */
+#siteHeader .ops-header-inner,
+#siteHeader > div:last-child > div,
+#siteHeader > div:last-child {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: clamp(10px, 1.4vw, 20px) !important;
+  padding-left: clamp(12px, 1.8vw, 28px) !important;
+  padding-right: clamp(12px, 1.8vw, 28px) !important;
+}
+
+#siteHeader .ops-header-tools,
+#siteHeader .ops-tools {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: clamp(6px, 0.8vw, 12px) !important;
+  flex-wrap: nowrap !important;
+  margin-left: auto !important;
+}
+
+/* Закріплений футер на всю ширину екрана */
+#siteFooter {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 6px clamp(12px, 1.8vw, 28px) !important;
+  box-sizing: border-box !important;
+  z-index: 55 !important;
+}
+
+/* Відступ знизу, щоб закріплений футер не перекривав контент */
+body:not(:has(.ops-login-shell)) #appRoot {
+  padding-bottom: 52px !important;
+}
+
+body:has(.ops-login-shell) #appRoot {
+  padding-bottom: 38px !important;
+}
+
+/* Мобільні екрани: перенос інструментів без горизонтального скролу */
+@media (max-width: 900px) {
+  #siteHeader .ops-topbar-inner,
+  #siteHeader .ops-header-inner,
+  #siteHeader > div:first-child,
+  #siteHeader > div:last-child {
+    flex-wrap: wrap !important;
+    row-gap: 6px !important;
+  }
+  #siteHeader .ops-header-tools,
+  #siteHeader .ops-tools {
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    margin-left: 0 !important;
+  }
+  #siteFooter {
+    position: fixed !important;
+    padding: 6px 10px max(6px, env(safe-area-inset-bottom)) !important;
+    font-size: 0.68rem !important;
+    line-height: 1.3 !important;
+  }
+}
+/* === END OPS HEADER FULL-WIDTH & FIXED FOOTER PATCH === */
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
