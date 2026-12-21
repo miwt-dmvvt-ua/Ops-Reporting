@@ -2741,6 +2741,47 @@ React.useEffect(function(){syncFromSupabase();},[]);
           {name:"Стабільно",value:wlRowsFiltered.filter(function(r){return r.trend==="стабільно";}).length,fill:"#94a3b8"},
           {name:"Спад",value:wlRowsFiltered.filter(function(r){return r.trend==="спад";}).length,fill:"#d97706"}
         ].filter(function(d){return d.value>0;});
+        // Якість розпізнавання по всіх / обраному бюлетені Л
+        var scoreBulletin = function(ib){
+          if(!ib||!ib.records||!ib.records.length) return {score:0,fields:{},n:0,filled:0,issues:["немає записів"]};
+          var ports = ib.records.filter(function(r){return r.kind==="port";});
+          var canals = ib.records.filter(function(r){return r.kind==="canal";});
+          var checks = [
+            {k:"waterLevel", label:"Рівень води", pred:function(r){return !!r.waterLevel;}, on:"port"},
+            {k:"iceCondition", label:"Льодові умови", pred:function(r){return !!r.iceCondition && r.iceCondition!=="—";}, on:"port"},
+            {k:"wind", label:"Вітер", pred:function(r){return !!r.wind;}, on:"port"},
+            {k:"airTemp", label:"Т повітря", pred:function(r){return !!r.airTemp;}, on:"port"},
+            {k:"waterTemp", label:"Т води", pred:function(r){return !!r.waterTemp;}, on:"port"},
+            {k:"visibility", label:"Видимість", pred:function(r){return !!r.visibility;}, on:"port"},
+            {k:"workStatus", label:"Статус порту", pred:function(r){return r.workStatus && r.workStatus!=="Не зазначено";}, on:"port"},
+            {k:"canalStatus", label:"Статус каналу", pred:function(r){return r.workStatus && r.workStatus!=="Не зазначено";}, on:"canal"},
+            {k:"vessels", label:"Плавзасоби", pred:function(r){return (r.vessels&&r.vessels.length)>0;}, on:"port"}
+          ];
+          var fields = {};
+          var filled=0, total=0;
+          checks.forEach(function(c){
+            var pool = c.on==="canal" ? canals : ports;
+            if(!pool.length){ fields[c.k]={label:c.label,pct:null,ok:0,n:0}; return; }
+            var ok = pool.filter(c.pred).length;
+            fields[c.k]={label:c.label,pct:Math.round(100*ok/pool.length),ok:ok,n:pool.length};
+            filled += ok; total += pool.length;
+          });
+          var score = total?Math.round(100*filled/total):0;
+          var issues = [];
+          if(!ib.documentNumber || ib.documentNumber==="№ Л") issues.push("не визначено номер форми Л-N");
+          if(!ib.dispatcherName || ib.dispatcherName==="ДП «АМПУ»") issues.push("диспетчер за замовчуванням");
+          Object.keys(fields).forEach(function(k){
+            var f=fields[k];
+            if(f.pct!=null && f.pct<50) issues.push(f.label+": "+f.pct+"%");
+          });
+          return {score:score,fields:fields,n:ports.length+canals.length,ports:ports.length,canals:canals.length,filled:filled,total:total,issues:issues};
+        };
+        var qualitySelected = scoreBulletin(ice);
+        var qualityAll = iceReps.map(function(r){
+          var q = scoreBulletin(r.rawPayload&&r.rawPayload.iceBulletin);
+          return {id:r.id,date:r.reportDate,time:r.reportTime,doc:(r.rawPayload.iceBulletin&&r.rawPayload.iceBulletin.documentNumber)||"Л",score:q.score,issues:q.issues,ports:q.ports};
+        });
+        var avgQuality = qualityAll.length ? Math.round(qualityAll.reduce(function(a,b){return a+b.score;},0)/qualityAll.length) : 0;
         var Rcharts = window.Recharts;
         var kpi = function(lbl,val,sub,acc){
           return h("div",{className:"p-3 rounded-xl border bg-slate-50/80"},
