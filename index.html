@@ -1071,6 +1071,307 @@ body:has(.ops-login-shell) .ops-login-infocard{
   overflow:hidden!important;
 }
 
+/* === Mobile login: unlock the viewport, stack sections, keep the form usable.
+   Desktop (>900px) stays a single screen. Phones must scroll — squeezing the
+   form into 100dvh overlaps the password field and the submit button. */
+@media (max-width:900px){
+  html:has(.ops-login-shell),
+  body:has(.ops-login-shell){
+    height:auto!important;
+    max-height:none!important;
+    min-height:100dvh!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch;
+  }
+  body:has(.ops-login-shell){
+    display:flex!important;
+    flex-direction:column!important;
+    grid-template-rows:none!important;
+  }
+  body:has(.ops-login-shell) #siteHeader{
+    position:sticky!important;
+    top:0!important;
+    z-index:50!important;
+  }
+  body:has(.ops-login-shell) #siteHeader .ops-topbar-inner,
+  body:has(.ops-login-shell) #siteHeader .ops-header-inner{
+    flex-wrap:wrap!important;
+    white-space:normal!important;
+    row-gap:8px;
+    height:auto!important;
+  }
+  body:has(.ops-login-shell) #siteHeader .ops-header-tools,
+  body:has(.ops-login-shell) #siteHeader > div:nth-child(2) > div:last-child{
+    flex-wrap:wrap!important;
+    justify-content:flex-start!important;
+    width:100%;
+  }
+  body:has(.ops-login-shell) #appRoot{
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+    flex:0 0 auto!important;
+    padding-top:12px!important;
+    padding-bottom:24px!important;
+  }
+  body:has(.ops-login-shell) .ops-login-shell{
+    display:flex!important;
+    flex-direction:column!important;
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+    gap:12px!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero,
+  body:has(.ops-login-shell) .ops-login-how,
+  body:has(.ops-login-shell) .ops-login-bottom,
+  body:has(.ops-login-shell) .ops-login-authcard,
+  body:has(.ops-login-shell) .ops-login-infocard{
+    height:auto!important;
+    max-height:none!important;
+    min-height:0!important;
+    overflow:visible!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-feats,
+  body:has(.ops-login-shell) .ops-login-steps{
+    grid-template-columns:1fr 1fr!important;
+  }
+  body:has(.ops-login-shell) .ops-login-bottom{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:12px!important;
+  }
+  body:has(.ops-login-shell) .ops-login-role button,
+  body:has(.ops-login-shell) .ops-login-submit,
+  body:has(.ops-login-shell) .ops-login-infolink{
+    min-height:44px;
+  }
+  body:has(.ops-login-shell) .ops-login-field input,
+  body:has(.ops-login-shell) .ops-login-field select{
+    font-size:16px!important;
+    min-height:44px;
+  }
+  body:has(.ops-login-shell) #siteFooter{
+    position:static!important;
+    margin-top:0!important;
+  }
+}
+@media (max-width:560px){
+  body:has(.ops-login-shell) .ops-login-hero-top{
+    flex-direction:column;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-ico{display:none}
+  body:has(.ops-login-shell) .ops-login-hero-feats,
+  body:has(.ops-login-shell) .ops-login-steps{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero h1{
+    font-size:1.15rem!important;
+  }
+  body:has(.ops-login-shell) .container,
+  body:has(.ops-login-shell) #appRoot,
+  body:has(.ops-login-shell) #siteHeader .ops-topbar-inner,
+  body:has(.ops-login-shell) #siteHeader .ops-header-inner{
+    padding-left:12px!important;
+    padding-right:12px!important;
+  }
+}
+
+/* Login form: fluid fields, no overflow, usable with the on-screen keyboard */
+.ops-login-authcard{
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+}
+.ops-login-role{
+  width:100%;
+  min-width:0;
+}
+.ops-login-role button{
+  min-width:0;
+  white-space:normal;
+  line-height:1.25;
+  overflow-wrap:anywhere;
+}
+.ops-login-field{
+  min-width:0;
+  width:100%;
+}
+.ops-login-field input,
+.ops-login-field select{
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  scroll-margin-top:5.5rem;
+  scroll-margin-bottom:6rem;
+}
+.ops-login-err,
+.ops-login-footnote,
+.ops-login-auth-extra{
+  overflow-wrap:anywhere;
+}
+.ops-login-submit{
+  box-sizing:border-box;
+  max-width:100%;
+}
+@media (max-width:900px){
+  body:has(.ops-login-shell) .ops-login-authcard{
+    padding:16px 14px 18px!important;
+  }
+  body:has(.ops-login-shell) .ops-login-submit{
+    font-size:1rem!important;
+    padding:.85rem 1rem!important;
+  }
+}
+@media (max-width:420px){
+  body:has(.ops-login-shell) .ops-login-role{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body:has(.ops-login-shell) .ops-login-authcard{
+    padding:14px 12px 16px!important;
+  }
+  body:has(.ops-login-shell) #appRoot{
+    padding-bottom:max(24px, env(safe-area-inset-bottom))!important;
+  }
+}
+
+/* === LOGIN & RESPONSIVE FIX (FULL-WIDTH DESKTOP + CONTENT-HEIGHT CARDS + MOBILE) === */
+html:has(.ops-login-shell),
+body:has(.ops-login-shell){
+  height:auto!important;
+  min-height:100vh!important;
+  min-height:100dvh!important;
+  max-height:none!important;
+  overflow-x:clip!important;
+  overflow-y:auto!important;
+}
+body:has(.ops-login-shell){
+  display:flex!important;
+  flex-direction:column!important;
+}
+body:has(.ops-login-shell) #appRoot{
+  display:flex!important;
+  flex:1 0 auto!important;
+  flex-direction:column!important;
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:clamp(12px,1.4vw,24px) clamp(14px,2.5vw,40px)!important;
+  box-sizing:border-box!important;
+}
+body:has(.ops-login-shell) .ops-login-shell{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:clamp(12px,1.2vw,18px)!important;
+  width:100%!important;
+  max-width:none!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  margin:0!important;
+  overflow:visible!important;
+  flex:0 0 auto!important;
+}
+body:has(.ops-login-shell) .ops-login-hero,
+body:has(.ops-login-shell) .ops-login-how,
+body:has(.ops-login-shell) .ops-login-bottom,
+body:has(.ops-login-shell) .ops-login-authcard,
+body:has(.ops-login-shell) .ops-login-infocard{
+  min-width:0!important;
+  min-height:0!important;
+  height:auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+  box-sizing:border-box!important;
+}
+body:has(.ops-login-shell) .ops-login-hero h1{
+  font-size:clamp(1.2rem,1.6vw,1.7rem)!important;
+  line-height:1.2!important;
+}
+body:has(.ops-login-shell) .ops-login-hero .lead{
+  font-size:clamp(.82rem,.92vw,.96rem)!important;
+  max-width:72ch!important;
+}
+body:has(.ops-login-shell) .ops-login-bottom{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:start!important;
+  gap:clamp(14px,1.6vw,24px)!important;
+}
+body:has(.ops-login-shell) .ops-login-authcard,
+body:has(.ops-login-shell) .ops-login-infocard{
+  justify-content:flex-start!important;
+  padding:clamp(16px,1.5vw,24px)!important;
+}
+body:has(.ops-login-shell) .ops-login-auth-extra{
+  margin-top:14px!important;
+}
+body:has(.ops-login-shell) .ops-login-field input,
+body:has(.ops-login-shell) .ops-login-field select{
+  min-height:44px!important;
+  font-size:16px!important;
+}
+body:has(.ops-login-shell) .ops-login-role button,
+body:has(.ops-login-shell) .ops-login-submit,
+body:has(.ops-login-shell) .ops-login-infolink{
+  min-height:44px!important;
+}
+@media (max-width:900px){
+  body:has(.ops-login-shell) #appRoot{
+    padding:12px 14px max(20px,env(safe-area-inset-bottom))!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-feats,
+  body:has(.ops-login-shell) .ops-login-steps{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  body:has(.ops-login-shell) .ops-login-bottom{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+}
+@media (max-width:560px){
+  body:has(.ops-login-shell) #appRoot{
+    padding:10px 10px max(24px,env(safe-area-inset-bottom))!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-top{
+    flex-direction:column!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-ico{
+    display:none!important;
+  }
+  body:has(.ops-login-shell) .ops-login-hero-feats,
+  body:has(.ops-login-shell) .ops-login-steps,
+  body:has(.ops-login-shell) .ops-login-role{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body:has(.ops-login-shell) .ops-login-submit{
+    min-height:48px!important;
+    font-size:1rem!important;
+  }
+}
+@media (max-width:360px){
+  body:has(.ops-login-shell) .ops-login-hero-feats,
+  body:has(.ops-login-shell) .ops-login-steps{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body:has(.ops-login-shell) .ops-login-role{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+}
+@media (max-height:760px) and (min-width:901px){
+  body:has(.ops-login-shell) .ops-login-shell{
+    grid-template-rows:auto auto auto!important;
+    min-height:0!important;
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  body:has(.ops-login-shell) *,
+  body:has(.ops-login-shell) *::before,
+  body:has(.ops-login-shell) *::after{scroll-behavior:auto!important}
+}
+
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
