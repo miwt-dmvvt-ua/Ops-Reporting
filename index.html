@@ -1968,6 +1968,111 @@ body:has(.ops-login-shell) #appRoot {
   }
 }
 /* === END OPS HEADER FULL-WIDTH & FIXED FOOTER PATCH === */
+
+/* === OPS MOBILE TABS & SUPABASE STATUS ISOLATION PATCH === */
+@media (max-width: 900px) {
+  /* Контейнер вкладок + статус: розносимо у два незалежні шари/рядки */
+  .ops-tabs-bar,
+  .ops-nav-tabs,
+  .tabs-bar,
+  .nav-tabs,
+  [role="tablist"] {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    padding: 6px 8px !important;
+    box-sizing: border-box !important;
+    position: relative !important;
+    z-index: 1;
+  }
+
+  /* Самі кнопки розділів не стискаються в «кашу» */
+  .ops-tabs-bar > button,
+  .ops-tabs-bar > a,
+  .ops-nav-tabs > button,
+  .ops-nav-tabs > a,
+  .tabs-bar > button,
+  .nav-tabs > button,
+  [role="tablist"] > [role="tab"] {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    min-height: 40px !important;
+    padding: 0 12px !important;
+    position: relative !important;
+    z-index: 2;
+  }
+
+  /* Віджет "Supabase Online · N звітів ↻" не повинен перекривати або тиснути вкладки */
+  .ops-supabase-pill,
+  .ops-db-status,
+  .supabase-status,
+  .db-status,
+  [class*="supabase"],
+  .ops-tabs-status,
+  .tabs-status {
+    position: static !important;
+    float: none !important;
+    flex: 0 0 auto !important;
+    max-width: 100% !important;
+    z-index: 1 !important;
+  }
+
+  /* Якщо статус лежить усередині спільного flex/grid-рядка з вкладками */
+  .ops-tabs-row,
+  .ops-nav-row,
+  .tabs-header {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+
+  .ops-tabs-row > .ops-supabase-pill,
+  .ops-tabs-row > .ops-db-status,
+  .ops-tabs-row > [class*="supabase"],
+  .ops-nav-row > [class*="supabase"],
+  .tabs-header > [class*="supabase"] {
+    order: -1;
+    align-self: flex-end !important;
+    font-size: 0.72rem !important;
+    padding: 4px 8px !important;
+    min-height: 32px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  /* Якщо віджет зашитий останнім елементом усередині самого scroll-контейнера вкладок */
+  [role="tablist"] > :last-child:not([role="tab"]),
+  .ops-tabs-bar > :last-child:not(button):not(a) {
+    position: sticky !important;
+    right: auto !important;
+    left: auto !important;
+    margin-left: 4px !important;
+    flex: 0 0 auto !important;
+    background: inherit;
+  }
+
+  /* Кнопка оновлення ↻ всередині віджета — окрема зручна зона без заїзду на сусідню вкладку */
+  [class*="supabase"] button,
+  .ops-db-status button,
+  .ops-supabase-pill button {
+    min-width: 32px !important;
+    min-height: 32px !important;
+    flex-shrink: 0 !important;
+    position: relative !important;
+    z-index: 3 !important;
+  }
+}
+/* === END OPS MOBILE TABS & SUPABASE STATUS ISOLATION PATCH === */
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
