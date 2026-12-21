@@ -1,9 +1,35 @@
+# OS / editors
 .DS_Store
 Thumbs.db
-*.log
+*.swp
+*~
+
+# Secrets
 .env
 .env.*
 !.env.example
+
+# Logs & backups
+*.log
+*.bak
+*.bak-*
+index.html.bak*
+
+# Node
 node_modules/
+package-lock.json
+npm-debug.log*
+.npm/
+
+# Build / Pages artefact (CI creates fresh)
+_site/
 dist/
-build/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local sync
+tools/sync.log
