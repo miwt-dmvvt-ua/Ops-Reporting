@@ -5789,12 +5789,22 @@ React.useEffect(function(){syncFromSupabase();},[]);
     return !s || /^[—–\-]+$/.test(s) || /^(н\/д|n\/a|null|undefined)$/i.test(s);
   }
 
+  function isInactiveStatus(status) {
+    const st = cleanText(status).toLowerCase();
+    return (
+      st.includes("не працює") ||
+      st.includes("непрацю") ||
+      st.includes("закрит") ||
+      st.includes("призупин") ||
+      st.includes("тимчасово")
+    );
+  }
+
   function detectKind(name, status) {
     const raw = cleanText(name);
     const n = raw.toLowerCase();
     const st = cleanText(status).toLowerCase();
 
-    // Спочатку перевіряємо явні ознаки порту (у т.ч. склеєні "ХМКПорт")
     if (/(?:морський\s+порт|порт(?=$|\s|[А-ЯІЇЄҐ]))/i.test(raw) && !/канал/i.test(raw)) {
       return "port";
     }
@@ -5809,22 +5819,22 @@ React.useEffect(function(){syncFromSupabase();},[]);
 
   function parseWaterLevel(raw) {
     const s = cleanText(raw);
-    if (isDash(s)) return { value: null, raw: s, ok: false, reason: "missing_water_level" };
+    if (isDash(s)) return { value: null, raw: s, missing: true, ok: false, reason: "missing_water_level" };
     const m = s.match(/([+-]?\d+(?:[.,]\d+)?)\s*(см|cm|м)?/i);
-    if (!m) return { value: null, raw: s, ok: false, reason: "bad_water_level_format" };
+    if (!m) return { value: null, raw: s, missing: false, ok: false, reason: "bad_water_level_format" };
     const num = Number(m[1].replace(",", "."));
     const unit = (m[2] || "см").toLowerCase();
     const cm = unit === "м" ? num * 100 : num;
     const sane = cm >= -300 && cm <= 1500;
-    return { value: cm, unit: "см", raw: s, ok: sane, reason: sane ? null : "out_of_range_water_level" };
+    return { value: cm, unit: "см", raw: s, missing: false, ok: sane, reason: sane ? null : "out_of_range_water_level" };
   }
 
   function parseIce(raw) {
     const s = cleanText(raw);
-    if (isDash(s)) return { value: null, raw: s, ok: false, reason: "missing_ice" };
+    if (isDash(s)) return { value: null, raw: s, missing: true, ok: false, reason: "missing_ice" };
     const low = s.toLowerCase();
     const noIce = low.includes("льоду немає") || low.includes("чисто") || low.includes("вільно від льоду");
-    return { value: s, noIce, raw: s, ok: s.length >= 2, reason: null };
+    return { value: s, noIce, raw: s, missing: false, ok: s.length >= 2, reason: null };
   }
 
   function parseTemp(raw) {
@@ -5839,14 +5849,24 @@ React.useEffect(function(){syncFromSupabase();},[]);
     const s = cleanText(raw);
     const issues = [];
     if (isDash(s)) {
-      return { wind: null, airTemp: null, waterTemp: null, visibility: null, raw: s, ok: false, issues: ["missing_met"] };
+      return {
+        wind: null,
+        airTemp: null,
+        waterTemp: null,
+        visibility: null,
+        raw: s,
+        missing: true,
+        ok: false,
+        issues: ["missing_met"]
+      };
     }
 
-    // Вітер: "S = 5 м/с", "SSW = 2-4 м/с", "S = 1 бал"
     let wind = null;
-    const windMatch = s.match(/вітер\s*[:=]?\s*([A-Za-zА-Яа-яІіЇїЄєҐґ/\-]{1,6})?\s*[=:]?\s*([\d.,]+(?:\s*[-–]\s*[\d.,]+)?\s*(?:м\/с|бал(?:ів|и)?|кт|kn)?)/i);
+    const windMatch = s.match(
+      /вітер\s*[:=]?\s*([A-Za-zА-Яа-яІіЇїЄєҐґ/\-]{1,6})?\s*[=:]?\s*([\d.,]+(?:\s*[-–]\s*[\d.,]+)?\s*(?:м\/с|бал(?:ів|и)?|кт|kn)?)/i
+    );
     if (windMatch) {
-      wind = cleanText(((windMatch[1] || "") + " " + (windMatch[2] || "")));
+      wind = cleanText((windMatch[1] || "") + " " + (windMatch[2] || ""));
     } else {
       issues.push("wind_unparsed");
     }
@@ -5884,6 +5904,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
       waterTemp,
       visibility,
       raw: s,
+      missing: false,
       ok: okCount >= 3 && issues.length === 0,
       partialOk: okCount >= 2,
       issues
@@ -5892,14 +5913,22 @@ React.useEffect(function(){syncFromSupabase();},[]);
 
   function parseVessels(raw) {
     const s = cleanText(raw);
-    if (isDash(s)) return { items: [], raw: s, ok: false, reason: "no_vessels" };
+    if (isDash(s)) return { items: [], raw: s, missing: true, ok: false, reason: "no_vessels" };
     const items = s.split(/[,;]+/).map((x) => cleanText(x)).filter(Boolean);
-    return { items, raw: s, ok: items.length > 0, reason: null };
+    return { items, raw: s, missing: false, ok: items.length > 0, reason: null };
   }
 
   window.__opsParseIceBulletin = function (rows) {
     if (!Array.isArray(rows) || rows.length < 2) {
-      return { items: [], summary: { qualityPct: 0, completenessPct: 0, issues: ["empty_table"] } };
+      return {
+        items: [],
+        summary: {
+          qualityPct: 0,
+          completenessPct: 0,
+          missingSourceCount: 0,
+          issues: ["empty_table"]
+        }
+      };
     }
 
     const dataRows = rows.slice(1).filter((r) => Array.isArray(r) && r.some((c) => !isDash(c)));
@@ -5907,12 +5936,14 @@ React.useEffect(function(){syncFromSupabase();},[]);
     let checksTotal = 0;
     let checksPassed = 0;
     let checksPresent = 0;
+    let missingSourceCount = 0;
     const allIssues = [];
 
     for (const row of dataRows) {
       const nameRaw = cleanText(row[0]);
       const statusRaw = cleanText(row[5]);
       const kind = detectKind(nameRaw, statusRaw);
+      const inactive = isInactiveStatus(statusRaw);
 
       const wl = parseWaterLevel(row[1]);
       const ice = parseIce(row[2]);
@@ -5921,32 +5952,42 @@ React.useEffect(function(){syncFromSupabase();},[]);
       const statusOk = !isDash(statusRaw);
 
       const rowIssues = [];
+      const rowMissingSource = [];
+
       if (!nameRaw) rowIssues.push("missing_name");
       if (!statusOk) rowIssues.push("missing_status");
 
-      const reqWeather = kind === "port";
-      const reqVessels = kind === "port";
+      const reqWeather = kind === "port" && !inactive;
+      const reqVessels = false; // судна часто відсутні навіть у активних портів
 
       const fieldChecks = [
-        { key: "status", required: true, present: statusOk, ok: statusOk },
-        { key: "water_level", required: reqWeather, present: !isDash(row[1]), ok: wl.ok },
-        { key: "ice", required: reqWeather, present: !isDash(row[2]), ok: ice.ok },
-        { key: "wind", required: reqWeather, present: !!met.wind, ok: !!met.wind },
-        { key: "air_temp", required: reqWeather, present: met.airTemp !== null, ok: met.airTemp !== null },
-        { key: "water_temp", required: reqWeather, present: met.waterTemp !== null, ok: met.waterTemp !== null },
-        { key: "visibility", required: reqWeather, present: !!met.visibility, ok: !!met.visibility },
-        { key: "vessels", required: reqVessels, present: ves.ok, ok: ves.ok }
+        { key: "status", required: true, present: statusOk, missing: !statusOk, ok: statusOk },
+        { key: "water_level", required: reqWeather, present: !wl.missing, missing: wl.missing, ok: wl.ok },
+        { key: "ice", required: reqWeather, present: !ice.missing, missing: ice.missing, ok: ice.ok },
+        { key: "wind", required: reqWeather, present: !!met.wind, missing: met.missing, ok: !!met.wind },
+        { key: "air_temp", required: reqWeather, present: met.airTemp !== null, missing: met.missing, ok: met.airTemp !== null },
+        { key: "water_temp", required: reqWeather, present: met.waterTemp !== null, missing: met.missing, ok: met.waterTemp !== null },
+        { key: "visibility", required: reqWeather, present: !!met.visibility, missing: met.missing, ok: !!met.visibility },
+        { key: "vessels", required: reqVessels, present: ves.ok, missing: ves.missing, ok: ves.ok }
       ];
 
       for (const fc of fieldChecks) {
-        if (!fc.required && !fc.present) continue;
-        checksTotal += 1;
-        if (fc.present) checksPresent += 1;
-        if (fc.ok) checksPassed += 1;
-        else rowIssues.push(fc.key + "_failed");
+        if (kind === "port") {
+          checksTotal += 1;
+          if (fc.present) checksPresent += 1;
+        }
+        if (fc.missing && !fc.required) {
+          rowMissingSource.push(fc.key);
+          missingSourceCount += 1;
+          continue;
+        }
+        if (fc.required) {
+          if (fc.ok) checksPassed += 1;
+          else rowIssues.push(fc.key + "_failed");
+        }
       }
 
-      if (kind === "port" && Array.isArray(met.issues)) {
+      if (kind === "port" && !inactive && Array.isArray(met.issues) && !met.missing) {
         for (const mi of met.issues) {
           if (!rowIssues.includes(mi)) rowIssues.push(mi);
         }
@@ -5957,16 +5998,25 @@ React.useEffect(function(){syncFromSupabase();},[]);
       items.push({
         name: nameRaw,
         kind,
+        inactive,
         status: statusRaw,
         waterLevel: wl,
         ice,
         met,
         vessels: ves,
+        missingSourceFields: rowMissingSource,
         issues: rowIssues
       });
     }
 
-    const qualityPct = checksTotal ? Math.round((checksPassed / checksTotal) * 100) : 100;
+    const activePortChecks = items
+      .filter((x) => x.kind === "port" && !x.inactive)
+      .reduce((acc, x) => acc + 7, 0);
+    const activePortPassed = items
+      .filter((x) => x.kind === "port" && !x.inactive)
+      .reduce((acc, x) => acc + (7 - x.issues.length), 0);
+
+    const qualityPct = activePortChecks ? Math.max(0, Math.round((activePortPassed / activePortChecks) * 100)) : 100;
     const completenessPct = checksTotal ? Math.round((checksPresent / checksTotal) * 100) : 100;
 
     return {
@@ -5974,9 +6024,11 @@ React.useEffect(function(){syncFromSupabase();},[]);
       summary: {
         rowsCount: items.length,
         portsCount: items.filter((x) => x.kind === "port").length,
+        inactivePortsCount: items.filter((x) => x.kind === "port" && x.inactive).length,
         canalsCount: items.filter((x) => x.kind === "canal").length,
         qualityPct,
         completenessPct,
+        missingSourceCount,
         issuesCount: allIssues.length,
         issues: allIssues
       }
