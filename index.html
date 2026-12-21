@@ -921,9 +921,9 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
         if(q2){ q2.forEach(function(x){ var t=x.replace(/[«»"]/g,"").trim(); if(t.length>2 && !/Бистре|Ольвія/i.test(t) && vessels.join(" ").indexOf(t)<0){ /* keep only if near vessel keywords */ }}); }
 
         var noteText = "";
-        if(/фінансового\s+плану|ДК\s*021:2015|доручень\s+ДП/i.test(seg)){
-          noteText = seg.match(/(?:На\s+виконання|фінансового\s+плану|ДК\s*021)[\s\S]{0,360}/i);
-          noteText = noteText ? noteText[0].trim().slice(0,320) : "";
+        if(/На\s+виконання|фінансового\s+плану|ДК\s*021\s*:\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:/i.test(seg)){
+          var nmNote = seg.match(/(?:На\s+виконання|фінансового\s+плану|ДК\s*021\s*:\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:)([\s\S]*)/i);
+          noteText = nmNote ? nmNote[0].replace(/\s+/g," ").replace(/[\s|;]+$/,"").trim() : "";
         }
 
         return {
@@ -955,11 +955,10 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
           // search in flat
           for(var ki2=0; ki2<obj.keys.length; ki2++){
             var esc2 = obj.keys[ki2].replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
-            var m = flat.match(new RegExp(esc2+".{0,500}","i"));
+            var m = flat.match(new RegExp(esc2+".{0,4000}","i"));
             if(m){
               var fields0 = parseFields(m[0]);
-              // also merge next 200 chars of status if missing
-              records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:m[0].slice(0,500)}, fields0));
+              records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:m[0].slice(0,2500)}, fields0));
               used[obj.name]=1;
               break;
             }
@@ -968,7 +967,7 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
         }
         // join current line + following lines until next object key
         var chunk = lines[bestIdx];
-        for(var j=bestIdx+1; j<Math.min(lines.length, bestIdx+8); j++){
+        for(var j=bestIdx+1; j<Math.min(lines.length, bestIdx+25); j++){
           var stop=false;
           knownObjects.forEach(function(o2){
             if(o2.name===obj.name) return;
@@ -987,7 +986,7 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
           if(/ХМК\s*:\s*:?\s*закрито/i.test(flat) && /Херсонський|ХМК/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
           if(/Бистре[\s\S]{0,40}відкрито\s+для\s+руху/i.test(flat) && /Бистре/i.test(obj.name)){ fields.isOpenOrWorking=true; fields.workStatus="Відкрито для руху суден"; }
         }
-        records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:chunk.slice(0,500)}, fields));
+        records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:chunk.slice(0,2500)}, fields));
         used[obj.name]=1;
       });
 
@@ -1014,7 +1013,7 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
           portName: p.objectName,
           powerStatus: "normal",
           powerDetails: [p.waterLevel?("Рівень води: "+p.waterLevel):"", p.iceCondition, p.wind?("Вітер "+p.wind):"", p.airTemp?("Т пов: "+p.airTemp):"", p.waterTemp?("Т води: "+p.waterTemp):"", p.visibility?("Видимість: "+p.visibility):""].filter(Boolean).join(" · "),
-          incidentsSummary: p.note || (p.vessels&&p.vessels.length ? ("Заходи/плавзасоби: "+p.vessels.join("; ")) : "Льодовий моніторинг"),
+          incidentsSummary: [p.vessels&&p.vessels.length?("Заходи/плавзасоби: "+p.vessels.join("; ")):"", p.note||""].filter(Boolean).join(" | ") || "Льодовий моніторинг",
           hasIncident: false,
           operationalMode: p.workStatus
         };
@@ -1072,7 +1071,7 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
     var canalBlock=clean.slice(0,pIdx>0?pIdx:1200), incBlock=pIdx>=0?clean.slice(pIdx,zIdx>pIdx?zIdx:clean.length):"", pwrBlock=zIdx>=0?clean.slice(zIdx):"";
     var canalStatuses=[["Канал Суліна",/Канал Суліна\s*[–—-]?\s*([^;]+)/i],["МПК гирло «Бистре»",/МПК гирло «Бистре»\s*[–—-]?\s*([^;]+)/i],["Бузько-Дніпровсько-Лиманський канал",/Бузько-Дніпровсько-Лиманський канал\s*[–—-]?\s*([^;]+)/i],["Херсонський морський канал",/Херсонський морський канал\s*[–—-]?\s*([^;]+)/i],["Український морський коридор (Велика Одеса)",/Прохід суден коридором[^.;]+/i]].map(function(pair){
       var m=canalBlock.match(pair[1]), line=m?m[0].trim():"", open=isCanalOpen(line);
-      var reasonRaw = m ? (m[1]||m[0]).trim().slice(0,260) : "";
+      var reasonRaw = m ? (m[1]||m[0]).trim() : "";
       var reason = reasonRaw.replace(/^(відкрито|закрито)(\s+для\s+руху\s+суден)?[\s–—-]*/i,"").trim() || reasonRaw;
       return {canalName:pair[0], isOpen:open, statusText:open?"Відкрито":"Закрито для руху суден", reason:reason};
     });
@@ -1117,7 +1116,7 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
             incidentTime:reportDate+" "+reportTime,
             category:isMarine?"marine_accident":"shelling_damage",
             severity:casualties>0?"high":(isMarine?"medium":"high"),
-            description:et.slice(0,520),
+            description:et,
             resolution:(resM?resM[0]:"Опрацьовано підрозділами ДСНС / АМПУ")+(vesselM?(" · Судно: "+vesselM[1]):"")+(cargoTons>0?(" · Вантаж: "+cargoTons+" т"):""),
             casualties:casualties,
             cargoTons:cargoTons,
@@ -1126,13 +1125,13 @@ html[data-theme=brand] .hero h1{color:#0f172a!important}
           });
         });
       } else if(hasInc){
-        securityIncidents.push({portOrArea:pName,incidentTime:reportDate+" "+reportTime,category:"shelling_damage",severity:"high",description:incSum.slice(0,520),resolution:"Опрацьовано підрозділами ДСНС / АМПУ",casualties:0});
+        securityIncidents.push({portOrArea:pName,incidentTime:reportDate+" "+reportTime,category:"shelling_damage",severity:"high",description:incSum,resolution:"Опрацьовано підрозділами ДСНС / АМПУ",casualties:0});
       }
-      if(restored) securityIncidents.push({portOrArea:pName,incidentTime:reportDate+" "+reportTime,category:"power_outage",severity:"medium",description:iText.split(/Інформація\s+про\s+(?:руйнування|аварійну)/i)[0].replace("Для інформації","").trim().slice(0,320),resolution:"Електропостачання відновлено на всіх об’єктах",casualties:0});
+      if(restored) securityIncidents.push({portOrArea:pName,incidentTime:reportDate+" "+reportTime,category:"power_outage",severity:"medium",description:iText.split(/Інформація\s+про\s+(?:руйнування|аварійну)/i)[0].replace("Для інформації","").trim(),resolution:"Електропостачання відновлено на всіх об’єктах",casualties:0});
       if(restricted) securityIncidents.push({portOrArea:pName,incidentTime:reportDate+" "+reportTime,category:"power_outage",severity:"low",description:pText||"Обмеження по енергозабезпеченню",resolution:"Порт працює з обмеженнями по енергозабезпеченню",casualties:0});
       return {portName:pName,powerStatus:restricted?"restricted":(restored?"restored":"normal"),powerDetails:powerDetails,incidentsSummary:incSum,hasIncident:hasInc,operationalMode:restricted?"Обмеження живлення":"Штатний режим"};
     });
-    return {reportType:"ampu_bulletin",reportDate:reportDate,reportTime:reportTime,periodStart:perM?perM[1]:null,periodEnd:perM?perM[2]:null,title:"Оперативна інформація ДП «АМПУ» станом на "+reportTime+" "+reportDate.split("-").reverse().join("."),dispatcherName:dispM?dispM[1]:"Диспетчер ДП «АМПУ»",sourceFilename:filename,unitsOnDuty:null,unitsTotal:null,summaryNotes:canalBlock.slice(0,420),mprsIndicators:[],canalStatuses:canalStatuses,portStatuses:portStatuses,securityIncidents:securityIncidents,rawPayload:{fullText:clean}};
+    return {reportType:"ampu_bulletin",reportDate:reportDate,reportTime:reportTime,periodStart:perM?perM[1]:null,periodEnd:perM?perM[2]:null,title:"Оперативна інформація ДП «АМПУ» станом на "+reportTime+" "+reportDate.split("-").reverse().join("."),dispatcherName:dispM?dispM[1]:"Диспетчер ДП «АМПУ»",sourceFilename:filename,unitsOnDuty:null,unitsTotal:null,summaryNotes:canalBlock.slice(0,2000),mprsIndicators:[],canalStatuses:canalStatuses,portStatuses:portStatuses,securityIncidents:securityIncidents,rawPayload:{fullText:clean}};
   }
 
   var PORT_NODES=[
@@ -2817,7 +2816,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
                       h("td",{className:"p-2.5 align-top text-slate-700"},
                         [row.wind?("Вітер: "+row.wind):"", row.airTemp?("Тпов: "+row.airTemp):"", row.waterTemp?("Тводи: "+row.waterTemp):"", row.visibility?("Вид: "+row.visibility):""].filter(Boolean).join(" · ")||"—"),
                       h("td",{className:"p-2.5 align-top text-slate-700 max-w-xs"},
-                        (row.vessels&&row.vessels.length?row.vessels.join(", "):"")+(row.note?((row.vessels&&row.vessels.length?" | ":"")+row.note.slice(0,160)):((!row.vessels||!row.vessels.length)&&!row.note)?"—":"")),
+                        (row.vessels&&row.vessels.length?row.vessels.join(", "):"")+(row.note?((row.vessels&&row.vessels.length?" | ":"")+row.note):((!row.vessels||!row.vessels.length)&&!row.note)?"—":"")),
                       h("td",{className:"p-2.5 align-top whitespace-nowrap"},
                         h("span",{className:"px-2 py-0.5 rounded-full text-[10px] font-bold "+(row.isOpenOrWorking?"bg-emerald-100 text-emerald-800":"bg-slate-200 text-slate-700")},row.workStatus||"—")
                       )

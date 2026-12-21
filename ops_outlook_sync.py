@@ -400,7 +400,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             key_rx = "|".join(re.escape(k).replace(r"\ ", r"\s*") for k in keys)
             if not re.search(key_rx, clean, re.I):
                 continue
-            m = re.search(f"(?:{key_rx})" + r"(.{0,700})", clean, re.I)
+            m = re.search(f"(?:{key_rx})" + r"(.{0,4000})", clean, re.I)
             seg = (m.group(0) if m else keys[0])
             # Обрізати сегмент до наступного порту/каналу, щоб не змішувати дані
             next_port = re.search(
@@ -439,8 +439,21 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
                 for vm in re.finditer(r"\b(Нібулон[-\s]?\d+)\b", seg, re.I):
                     vessels.append(vm.group(1))
             note = None
-            if re.search(r"фінансов(?:ого|ий)\s+план|витрати\s+на\s+закупівлю|льодового\s+класу", seg, re.I):
-                note = re.sub(r"\s+", " ", seg)[:280]
+            note_m = re.search(
+                r"(?:На\s+виконання|фінансов(?:ого|ий)\s+план|ДК\s*021\s*:\s*2015|доручень\s+ДП|"
+                r"витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:|"
+                r"У\s+зв['’ʼ]?язку|Запланован|Потребує)[\s\S]*",
+                seg, re.I,
+            )
+            if note_m:
+                note = re.sub(r"\s+", " ", note_m.group(0)).strip(" |;")
+            elif not vessels and "|" in seg:
+                tail = seg.rsplit("|", 1)[-1].strip(" |;")
+                if len(tail) >= 20 and not re.search(
+                    r"^(?:Порт\s+(?:не\s+)?працює|Рівень\s+води|Вітер\s+|Т\s*пов|Т\s*води|Видимість|льоду\s+немає)",
+                    tail, re.I,
+                ):
+                    note = re.sub(r"\s+", " ", tail).strip()
 
             open_ = bool(re.search(r"відкрито\s+для\s+руху|Порт\s+працює", seg, re.I))
             closed = bool(re.search(
@@ -524,9 +537,10 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
                 f"Т води: {p['waterTemp']}" if p.get("waterTemp") else None,
                 f"Вид: {p['visibility']}" if p.get("visibility") else None,
             ])) or "Льодовий моніторинг",
-            "incidents_summary": p.get("note") or (
-                ("Заходи/плавзасоби: " + "; ".join(p["vessels"])) if p.get("vessels") else "Льодовий моніторинг"
-            ),
+            "incidents_summary": " | ".join(filter(None, [
+                ("Заходи/плавзасоби: " + "; ".join(p["vessels"])) if p.get("vessels") else None,
+                p.get("note"),
+            ])) or "Льодовий моніторинг",
             "has_incident": False,
             "operational_mode": p.get("workStatus") or "Не зазначено",
         } for p in ports]
@@ -586,7 +600,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
     disp_m = re.search(r"Диспетчер[\s\S]{0,120}?України\s+([А-ЯІЇЄҐ]\.[А-ЯІЇЄҐ]\.\s*[А-ЯІЇЄҐ][а-яіїєґ']+)", clean, re.I)
     p_idx = clean.find("МОРСЬКИЙ ПОРТ ПІВДЕННИЙ")
     z_idx = clean.find("ІНФОРМАЦІЯ ЩОДО ЗНЕСТРУМЛЕННЯ")
-    canal_block = clean[:p_idx] if p_idx > 0 else clean[:1200]
+    canal_block = clean[:p_idx] if p_idx > 0 else clean[:4000]
     inc_block = clean[p_idx:(z_idx if z_idx > p_idx else len(clean))] if p_idx >= 0 else ""
     pwr_block = clean[z_idx:] if z_idx >= 0 else ""
 
@@ -603,7 +617,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
         line = m.group(0).strip() if m else ""
         norm = re.sub(r"\s+", "", line).lower()
         is_open = False if "закрит" in norm else ("відкрит" in norm)
-        raw_reason = (m.group(1) if m and m.lastindex else line).strip()[:180]
+        raw_reason = (m.group(1) if m and m.lastindex else line).strip()
         reason = re.sub(r"^(відкрито|закрито)(\s+для\s+руху\s+суден)?[\s–—-]*", "", raw_reason, flags=re.I).strip() or raw_reason
         canals.append({"canal_name": cname, "is_open": is_open, "status_text": "Відкрито" if is_open else "Закрито для руху суден", "reason": reason})
 
@@ -657,9 +671,11 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
         inc_sum = (itxt[itxt.find("Інформація про руйнування"):] if "Інформація про руйнування" in itxt else itxt) if has_inc else "Інформація щодо АП та НС за добу не надходила"
 
         if has_inc:
-            incs.append({"port_or_area": pname, "incident_time": f"{report_date} {report_time}", "category": "shelling_damage", "severity": "high", "description": inc_sum[:320], "resolution": "Опрацьовано підрозділами ДСНС / АМПУ", "casualties": 0})
+            cas_m = re.search(r"(\d+)\s*постраждал(?:ий|их)", inc_sum, re.I)
+            is_marine = bool(re.search(r"аварійну\s+морську\s+подію|сів\s+на\s+мілину", inc_sum, re.I))
+            incs.append({"port_or_area": pname, "incident_time": f"{report_date} {report_time}", "category": "marine_accident" if is_marine else "shelling_damage", "severity": "high" if (cas_m or not is_marine) else "medium", "description": inc_sum, "resolution": "Опрацьовано підрозділами ДСНС / АМПУ", "casualties": int(cas_m.group(1)) if cas_m else 0})
         if restored:
-            incs.append({"port_or_area": pname, "incident_time": f"{report_date} {report_time}", "category": "power_outage", "severity": "medium", "description": itxt.split("Інформація про руйнування")[0].replace("Для інформації", "").strip()[:280], "resolution": "Електропостачання відновлено на всіх об’єктах", "casualties": 0})
+            incs.append({"port_or_area": pname, "incident_time": f"{report_date} {report_time}", "category": "power_outage", "severity": "medium", "description": itxt.split("Інформація про руйнування")[0].replace("Для інформації", "").strip(), "resolution": "Електропостачання відновлено на всіх об’єктах", "casualties": 0})
         if restricted:
             incs.append({"port_or_area": pname, "incident_time": f"{report_date} {report_time}", "category": "power_outage", "severity": "low", "description": ptxt or "Обмеження по енергозабезпеченню", "resolution": "Порт працює з обмеженнями по енергозабезпеченню", "casualties": 0})
 
@@ -683,7 +699,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
         "source_filename": filename,
         "units_on_duty": None,
         "units_total": None,
-        "summary_notes": canal_block[:420],
+        "summary_notes": canal_block[:2000],
         "raw_payload": {"fullText": clean},
         "children": {"mprs_indicators": [], "port_statuses": ports, "canal_statuses": canals, "security_incidents": incs},
     }
