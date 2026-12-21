@@ -5789,16 +5789,18 @@ React.useEffect(function(){syncFromSupabase();},[]);
     return !s || /^[—–\-]+$/.test(s) || /^(н\/д|n\/a|null|undefined)$/i.test(s);
   }
 
-  function isInactiveStatus(status) {
-    const st = cleanText(status).toLowerCase();
-    return (
-      st.includes("не працює") ||
-      st.includes("непрацю") ||
-      st.includes("закрит") ||
-      st.includes("призупин") ||
-      st.includes("тимчасово")
-    );
+function isInactiveStatus(status) {
+  const st = cleanText(status).toLowerCase();
+  if (!st || st.includes("працює") && !st.includes("не працює") && !st.includes("непрацю")) {
+    return false;
   }
+  return (
+    st.includes("не працює") ||
+    st.includes("непрацю") ||
+    st.includes("закрит") ||
+    st.includes("призупинено")
+  );
+}
 
   function detectKind(name, status) {
     const raw = cleanText(name);
