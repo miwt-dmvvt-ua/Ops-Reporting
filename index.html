@@ -2378,13 +2378,12 @@ body:has(.ops-login-shell) #appRoot {
 </style>
 
 <style id="ops-desktop-mode-fix">
-/* Виправлення відображення режиму «Версія для ПК» на мобільних браузерах (ширина viewport ~980px) */
+/* Патч v2: гармонійний вигляд у режимі «Версія для ПК» (ширина viewport ~980px) */
 html, body {
   min-width: 100%;
   overflow-x: hidden;
 }
 
-/* Коректне вирівнювання елементів у верхній панелі та шапці */
 #siteHeader .ops-topbar-inner {
   display: flex !important;
   flex-wrap: nowrap !important;
@@ -2399,45 +2398,119 @@ html, body {
   white-space: nowrap !important;
 }
 
-/* У режимі ПК (>= 960px, у т.ч. мобільний «Версія для ПК» ~980px) */
-@media (min-width: 960px) {
-  /* Контейнер сторінки займає повноцінну десктопну ширину */
-  main, .max-w-7xl, .max-w-6xl {
+@media (min-width: 900px) {
+  /* Контейнер сторінки на повну десктопну ширину */
+  main, .max-w-7xl, .max-w-6xl, .max-w-5xl {
     width: 100%;
     max-width: 1280px;
     margin-left: auto;
     margin-right: auto;
   }
 
-  /* Блок «Авторизація в системі» + «Інформація для підприємств» — у 2 колонки поруч */
-  .grid.lg\:grid-cols-12 {
-    display: grid !important;
-    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
-  }
-  .lg\:col-span-5 { grid-column: span 5 / span 5 !important; }
-  .lg\:col-span-6 { grid-column: span 6 / span 6 !important; }
-  .lg\:col-span-7 { grid-column: span 7 / span 7 !important; }
-  .lg\:col-span-8 { grid-column: span 8 / span 8 !important; }
-  .lg\:col-span-4 { grid-column: span 4 / span 4 !important; }
-
-  .grid.lg\:grid-cols-2 {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-
-  /* 4 картки у hero та «Як це працює» — чітко в 1 ряд */
+  /* 4 картки у hero та «Як це працює» в один ряд */
   .grid.md\:grid-cols-4,
   .grid.lg\:grid-cols-4 {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
+
+  /* Стандартні Tailwind 2-колонкові сітки від 900px (замість 1024px) */
+  .grid.lg\:grid-cols-12,
+  .grid.xl\:grid-cols-12 {
+    display: grid !important;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    align-items: start !important;
+  }
+  .lg\:col-span-4, .xl\:col-span-4 { grid-column: span 4 / span 4 !important; }
+  .lg\:col-span-5, .xl\:col-span-5 { grid-column: span 5 / span 5 !important; }
+  .lg\:col-span-6, .xl\:col-span-6 { grid-column: span 6 / span 6 !important; }
+  .lg\:col-span-7, .xl\:col-span-7 { grid-column: span 7 / span 7 !important; }
+  .lg\:col-span-8, .xl\:col-span-8 { grid-column: span 8 / span 8 !important; }
+
+  .grid.lg\:grid-cols-2,
+  .grid.xl\:grid-cols-2 {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: start !important;
+  }
+
+  /* Універсальний клас для JS-групування «Авторизація» + «Інформація для підприємств» */
+  .ops-auth-grid-v2 {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) !important;
+    gap: 1.25rem !important;
+    align-items: stretch !important;
+  }
+  .ops-auth-grid-v2 > * {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
 }
 
-/* Запобігає розтягуванню тексту у футері та зсуву кнопок A-/100%/A+ */
 footer, footer * {
   max-width: 100%;
 }
 </style>
+<script id="ops-desktop-mode-js">
+/* Автоматично ставить «Авторизація в системі» та «Інформація для підприємств» у 2 колонки,
+   навіть якщо у HTML вони знаходяться один під одним без спільного grid-контейнера */
+(function(){
+  function groupAuthAndInfo(){
+    var headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,section"));
+    var authCard = null, infoCard = null;
+    for (var i = 0; i < headings.length; i++) {
+      var el = headings[i];
+      if (!el.children.length || el.tagName === "H2" || el.tagName === "H3") {
+        var t = (el.textContent || "").trim();
+        if (!authCard && /^Авторизація в системі$/i.test(t)) {
+          authCard = el.closest("section, .rounded-2xl, .rounded-xl, .bg-white, form");
+        }
+        if (!infoCard && /^Інформація для підприємств$/i.test(t)) {
+          infoCard = el.closest("section, .rounded-2xl, .rounded-xl, .bg-white");
+        }
+      }
+    }
+    if (authCard && infoCard && authCard !== infoCard) {
+      // Знаходимо спільного батька та їхніх прямих нащадків-контейнерів
+      var a = authCard, b = infoCard;
+      while (a && a.parentElement) {
+        if (a.parentElement.contains(b)) break;
+        a = a.parentElement;
+      }
+      if (!a || !a.parentElement) return;
+      var parent = a.parentElement;
+      while (b && b.parentElement !== parent) b = b.parentElement;
+      if (!b || a === b) return;
+      if (parent.classList.contains("ops-auth-grid-v2")) return;
+
+      // Якщо це прямі сусіди у спільному контейнері — обгортаємо їх в 2-колонкову сітку
+      if (a.nextElementSibling === b) {
+        var wrap = document.createElement("div");
+        wrap.className = "ops-auth-grid-v2";
+        parent.insertBefore(wrap, a);
+        wrap.appendChild(a);
+        wrap.appendChild(b);
+      } else {
+        parent.classList.add("ops-auth-grid-v2");
+      }
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function(){
+      groupAuthAndInfo();
+      setTimeout(groupAuthAndInfo, 400);
+      setTimeout(groupAuthAndInfo, 1200);
+    });
+  } else {
+    groupAuthAndInfo();
+    setTimeout(groupAuthAndInfo, 400);
+    setTimeout(groupAuthAndInfo, 1200);
+  }
+})();
+</script>
 
 </head>
 <body class="min-h-screen flex flex-col">
