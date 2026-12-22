@@ -2378,10 +2378,13 @@ body:has(.ops-login-shell) #appRoot {
 </style>
 
 <style id="ops-desktop-mode-fix">
-/* Патч v3: гармонійний вигляд у режимі «Версія для ПК» (ширина viewport ~980px) та футер без відриву */
+/* Патч v4: коректна версія для ПК та мобільного «Версія для ПК» без накладання футера */
 html, body {
   min-width: 100%;
   overflow-x: hidden;
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 #siteHeader .ops-topbar-inner {
@@ -2398,27 +2401,24 @@ html, body {
   white-space: nowrap !important;
 }
 
-/* Прибираємо зайвий вертикальний розрив перед футером */
-body {
-  display: flex !important;
-  flex-direction: column !important;
-  min-height: 100dvh !important;
-}
-
 main, #app, #root, .ops-main {
-  flex: 1 0 auto !important;
-}
-
-main > :last-child,
-#app > :last-child,
-.ops-auth-grid-v2 {
-  margin-bottom: 0 !important;
-  padding-bottom: 0 !important;
+  position: relative !important;
+  z-index: 1 !important;
+  overflow: visible !important;
+  padding-bottom: 24px !important;
 }
 
 footer {
-  margin-top: 0 !important;
-  flex-shrink: 0 !important;
+  position: relative !important;
+  z-index: 2 !important;
+  clear: both !important;
+  margin-top: 24px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+footer * {
+  max-width: 100%;
 }
 
 @media (min-width: 900px) {
@@ -2458,19 +2458,14 @@ footer {
     display: grid !important;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) !important;
     gap: 1.25rem !important;
-    align-items: stretch !important;
+    align-items: start !important;
+    margin-bottom: 16px !important;
   }
   .ops-auth-grid-v2 > * {
     margin-top: 0 !important;
     margin-bottom: 0 !important;
-    height: 100% !important;
-    display: flex !important;
-    flex-direction: column !important;
+    height: auto !important;
   }
-}
-
-footer, footer * {
-  max-width: 100%;
 }
 </style>
 <script id="ops-desktop-mode-js">
@@ -2510,20 +2505,6 @@ footer, footer * {
         wrap.appendChild(b);
       } else {
         parent.classList.add("ops-auth-grid-v2");
-      }
-    }
-
-    // Прибираємо зайві порожні сусідні елементи між сіткою авторизації та footer
-    var footer = document.querySelector("footer");
-    var grid = document.querySelector(".ops-auth-grid-v2");
-    if (footer && grid && grid.parentElement === footer.parentElement) {
-      var cur = grid.nextElementSibling;
-      while (cur && cur !== footer) {
-        var next = cur.nextElementSibling;
-        if (!cur.textContent.trim() && cur.offsetHeight < 40) {
-          cur.style.display = "none";
-        }
-        cur = next;
       }
     }
   }
