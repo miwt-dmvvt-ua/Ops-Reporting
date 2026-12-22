@@ -785,11 +785,11 @@ html[data-theme=brand] #siteHeader > div:first-child{
 html[data-theme=brand] #siteHeader > div:first-child *{
   color:#ffffff!important;
 }
-html[data-theme=brand] #siteHeader .ops-topbar-inner{
+#siteHeader .ops-topbar-inner{
   padding-top:8px!important;
   padding-bottom:8px!important;
-  font-size:11px;
-  letter-spacing:.01em;
+  font-size:11px!important;
+  letter-spacing:.01em!important;
 }
 html[data-theme=brand] #siteHeader .ops-header-inner{
   padding-top:12px!important;
@@ -2389,7 +2389,7 @@ body:has(.ops-login-shell) #appRoot {
     <div class="ops-header-brand flex items-center gap-3 min-w-0">
       <div class="w-10 h-10 rounded-xl bg-[#14375f] border border-[#c59b27]/80 grid place-items-center text-lg shrink-0 shadow-sm">⚓</div>
       <div class="min-w-0">
-        <div id="connBadge" class="text-[10px] uppercase tracking-widest font-semibold text-[#f3d06b] truncate">Supabase · ops_reporting</div>
+        <div id="connBadge" class="text-[10px] uppercase tracking-widest font-semibold text-[#f3d06b] truncate" title="Supabase Online · ops_reporting">● Ops-Reporting · Аналітичний центр</div>
         <div class="text-base sm:text-lg font-extrabold tracking-tight truncate">Ops-Reporting <span id="roleTag" class="ml-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-white/10 text-sky-200"></span></div>
       </div>
     </div>
@@ -2413,7 +2413,7 @@ body:has(.ops-login-shell) #appRoot {
 <section class="hero text-white">
   <div class="container py-4 grid lg:grid-cols-12 gap-5 items-center relative z-10">
     <div class="lg:col-span-5 space-y-1.5">
-      <div class="ops-hero-eyebrow inline-flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-[#f3d06b] border border-[#c59b27]/50 rounded-full px-3 py-0.5"><span>●</span> Ops-Reporting · Аналітичний центр</div>
+      <div class="ops-hero-eyebrow hidden"></div>
       <h1 id="heroTitle" class="text-xl sm:text-2xl lg:text-3xl font-extrabold leading-tight">Оперативний облік звітів від ДП</h1>
       <p id="heroSub" class="text-sky-100/90 text-xs sm:text-sm max-w-2xl">Розпізнавання PDF і Word-звітів, моніторинг судноплавних каналів, енергозабезпечення портів та пошуково-рятувальної готовності ДМРКЦ / ГМЗЛБ.</p>
     </div>
@@ -3002,9 +3002,14 @@ body:has(.ops-login-shell) #appRoot {
         if(q2){ q2.forEach(function(x){ var t=x.replace(/[«»"]/g,"").trim(); if(t.length>2 && !/Бистре|Ольвія/i.test(t) && vessels.join(" ").indexOf(t)<0){ /* keep only if near vessel keywords */ }}); }
 
         var noteText = "";
-        if(/На\s+виконання|фінансового\s+плану|ДК\s*021\s*:\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:/i.test(seg)){
-          var nmNote = seg.match(/(?:На\s+виконання|фінансового\s+плану|ДК\s*021\s*:\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:)([\s\S]*)/i);
-          noteText = nmNote ? nmNote[0].replace(/\s+/g," ").replace(/[\s|;]+$/,"").trim() : "";
+        var noteRx = /(?:На\s+виконання|філією\s+[«"]?Ольвія[»"]?|службовими\s+листами|доопрацьований\s+проєкт|фінансового\s+плану|ДК\s*021\s*:\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:)([\s\S]*)/i;
+        if(noteRx.test(seg)){
+          var nmNote = seg.match(noteRx);
+          noteText = nmNote ? nmNote[0]
+            .replace(/\s*\|\s*(?:СМП\s+[«"]?Ольвія[»"]?|п\.\s*[^|:]+)\s*:?\s*(?:Порт\s+(?:не\s+)?працює|БДЛК|ХМК).*$/i,"")
+            .replace(/\s+/g," ")
+            .replace(/[\s|;]+$/,"")
+            .trim() : "";
         }
 
         return {
@@ -3458,7 +3463,7 @@ function App(){
         saveDb(next); setDb(next);
         if(mappedReps.length){if(!mappedReps.some(function(x){return x.id===selId;}))setSelId(mappedReps[0].id); setRepDate(normDateStr(mappedReps[0].reportDate));}
         setSyncStatus("Supabase Online · "+mappedReps.length+" звітів");
-        if($("connBadge")) $("connBadge").textContent="Supabase Online · "+SUPABASE_SCHEMA;
+        if($("connBadge")){ $("connBadge").textContent="● Ops-Reporting · Аналітичний центр"; $("connBadge").title="Supabase Online · "+SUPABASE_SCHEMA; }
       }catch(ex){ setSyncStatus("Помилка Supabase: "+(ex.message||ex)); if($("connBadge"))$("connBadge").textContent="Помилка з'єднання з Supabase"; }
     }
 
@@ -4293,12 +4298,12 @@ React.useEffect(function(){syncFromSupabase();},[]);
               ),
           h("div",{className:"flex flex-wrap gap-2 pt-1.5 border-t text-[11px]"},(latestAmpu.canalStatuses||[]).map(function(c,i){var activeC=selCanal&&selCanal.canalName===c.canalName;return h("button",{key:i,onClick:function(){setSelCanal(c);},className:"px-2.5 py-1 rounded-full font-semibold transition border "+(activeC?"ring-2 ring-[#0284c7] ":"")+(c.isOpen?"bg-emerald-100 text-emerald-800 border-emerald-300":"bg-rose-100 text-rose-800 border-rose-300")},(c.isOpen?"● ":"✕ ")+c.canalName);}))
         ),
-        h("div",{className:"lg:col-span-4 rounded-xl border bg-slate-50/70 p-4 flex flex-col justify-between space-y-3"},
-          selCanal?h("div",{className:"space-y-3"},
+        h("div",{className:"lg:col-span-4 rounded-xl border bg-slate-50/70 p-4 flex flex-col justify-between space-y-3 lg:max-h-[455px] overflow-hidden"},
+          selCanal?h("div",{className:"space-y-3 overflow-y-auto pr-1 flex-1 min-h-0"},
             h("div",{className:"flex items-start justify-between gap-2 pb-2 border-b"},h("div",{className:"font-bold text-sm text-[#0f2744]"},selCanal.canalName),h("span",{className:"px-2 py-0.5 rounded text-[11px] font-bold "+(selCanal.isOpen?"bg-emerald-100 text-emerald-700":"bg-rose-100 text-rose-700")},selCanal.statusText)),
             h("div",null,h("div",{className:"text-[11px] font-semibold uppercase text-slate-500 mb-1"},"Підстава / деталі"),h("p",{className:"text-xs text-slate-700 leading-relaxed"},selCanal.reason||"Оперативний статус каналу")),
             h("button",{onClick:function(){setSelCanal(null);},className:"text-xs font-bold text-[#0284c7] hover:underline"},"← Повернутись до порту")
-          ):(activePortObj&&h("div",{className:"space-y-3"},
+          ):(activePortObj&&h("div",{className:"space-y-3 overflow-y-auto pr-1 flex-1 min-h-0"},
             h("div",{className:"flex items-start justify-between gap-2 pb-2 border-b"},h("div",{className:"font-bold text-sm text-[#0f2744]"},activePortObj.portName),h("span",{className:"px-2 py-0.5 rounded text-[11px] font-bold "+(activePortObj.hasIncident?"bg-rose-100 text-rose-700":activePortObj.powerStatus==="restricted"?"bg-amber-100 text-amber-700":"bg-emerald-100 text-emerald-700")},activePortObj.operationalMode)),
             h("div",null,h("div",{className:"text-[11px] font-semibold uppercase text-slate-500 mb-1"},"Енергозабезпечення"),h("p",{className:"text-xs text-slate-700 leading-relaxed"},activePortObj.powerDetails)),
             h("div",null,h("div",{className:"text-[11px] font-semibold uppercase text-slate-500 mb-1"},"Події та НС за добу"),h("p",{className:"text-xs text-slate-600 leading-relaxed"},activePortObj.incidentsSummary))
