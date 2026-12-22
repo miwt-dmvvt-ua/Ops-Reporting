@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="Ops-Reporting — Система оперативної звітності морського та внутрішнього водного транспорту">
 <meta name="theme-color" content="#0f766e">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("ps_theme")||"brand"}catch(e){document.documentElement.dataset.theme="brand"}</script>
@@ -2376,6 +2376,69 @@ body:has(.ops-login-shell) #appRoot {
 }
 /* === END OPS MOBILE TABS BELOW SUPABASE V5 === */
 </style>
+
+<style id="ops-desktop-mode-fix">
+/* Виправлення відображення режиму «Версія для ПК» на мобільних браузерах (ширина viewport ~980px) */
+html, body {
+  min-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Коректне вирівнювання елементів у верхній панелі та шапці */
+#siteHeader .ops-topbar-inner {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+}
+
+#siteHeader .ops-header-controls,
+#siteHeader [class*="gap-"]:has(button) {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* У режимі ПК (>= 960px, у т.ч. мобільний «Версія для ПК» ~980px) */
+@media (min-width: 960px) {
+  /* Контейнер сторінки займає повноцінну десктопну ширину */
+  main, .max-w-7xl, .max-w-6xl {
+    width: 100%;
+    max-width: 1280px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Блок «Авторизація в системі» + «Інформація для підприємств» — у 2 колонки поруч */
+  .grid.lg\:grid-cols-12 {
+    display: grid !important;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+  }
+  .lg\:col-span-5 { grid-column: span 5 / span 5 !important; }
+  .lg\:col-span-6 { grid-column: span 6 / span 6 !important; }
+  .lg\:col-span-7 { grid-column: span 7 / span 7 !important; }
+  .lg\:col-span-8 { grid-column: span 8 / span 8 !important; }
+  .lg\:col-span-4 { grid-column: span 4 / span 4 !important; }
+
+  .grid.lg\:grid-cols-2 {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* 4 картки у hero та «Як це працює» — чітко в 1 ряд */
+  .grid.md\:grid-cols-4,
+  .grid.lg\:grid-cols-4 {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Запобігає розтягуванню тексту у футері та зсуву кнопок A-/100%/A+ */
+footer, footer * {
+  max-width: 100%;
+}
+</style>
+
 </head>
 <body class="min-h-screen flex flex-col">
 <header id="siteHeader" class="bar text-white sticky top-0 z-40">
