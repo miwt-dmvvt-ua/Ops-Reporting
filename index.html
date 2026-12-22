@@ -2378,10 +2378,10 @@ body:has(.ops-login-shell) #appRoot {
 </style>
 
 <style id="ops-desktop-mode-fix">
-/* Патч v5: стабільний макет без відскоку після рендеру/синхронізації */
+/* Патч v6: стабільний макет без DOM-мутацій та без перекриття футера */
 html, body {
   min-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   display: block !important;
   height: auto !important;
   min-height: 0 !important;
@@ -2405,13 +2405,17 @@ main, #app, #root, .ops-main {
   position: relative !important;
   z-index: 1 !important;
   overflow: visible !important;
-  padding-bottom: 24px !important;
+  padding-bottom: 48px !important;
+  margin-bottom: 0 !important;
 }
 
 footer {
   position: relative !important;
-  z-index: 2 !important;
+  z-index: 10 !important;
   clear: both !important;
+  float: none !important;
+  inset: auto !important;
+  bottom: auto !important;
   margin-top: 24px !important;
   width: 100% !important;
   max-width: 100% !important;
@@ -2459,7 +2463,7 @@ footer * {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) !important;
     gap: 1.25rem !important;
     align-items: start !important;
-    margin-bottom: 16px !important;
+    margin-bottom: 32px !important;
   }
   .ops-auth-grid-v2 > * {
     margin-top: 0 !important;
@@ -2468,114 +2472,6 @@ footer * {
   }
 }
 </style>
-<script id="ops-desktop-mode-js">
-(function(){
-  var busy = false;
-  var scheduled = false;
-
-  function findCardByHeading(regex) {
-    var nodes = document.querySelectorAll("h1,h2,h3,h4,div,section");
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (!el.children.length || el.tagName === "H2" || el.tagName === "H3") {
-        var t = (el.textContent || "").trim();
-        if (regex.test(t)) {
-          var card = el.closest("section, .rounded-2xl, .rounded-xl, .bg-white, form");
-          if (card) return card;
-        }
-      }
-    }
-    return null;
-  }
-
-  function stabilizeLayout() {
-    if (busy) return;
-    busy = true;
-    try {
-      var authCard = findCardByHeading(/^Авторизація в системі$/i);
-      var infoCard = findCardByHeading(/^Інформація для підприємств$/i);
-
-      if (authCard && infoCard && authCard !== infoCard) {
-        var a = authCard, b = infoCard;
-        while (a && a.parentElement) {
-          if (a.parentElement.contains(b)) break;
-          a = a.parentElement;
-        }
-        if (a && a.parentElement) {
-          var parent = a.parentElement;
-          while (b && b.parentElement !== parent) b = b.parentElement;
-          if (b && a !== b && !parent.classList.contains("ops-auth-grid-v2")) {
-            var existingWrap = parent.querySelector(":scope > .ops-auth-grid-v2");
-            if (existingWrap) {
-              if (!existingWrap.contains(a)) existingWrap.appendChild(a);
-              if (!existingWrap.contains(b)) existingWrap.appendChild(b);
-            } else if (a.nextElementSibling === b) {
-              var wrap = document.createElement("div");
-              wrap.className = "ops-auth-grid-v2";
-              parent.insertBefore(wrap, a);
-              wrap.appendChild(a);
-              wrap.appendChild(b);
-            } else {
-              parent.classList.add("ops-auth-grid-v2");
-            }
-          }
-        }
-      }
-
-      var footer = document.querySelector("footer");
-      if (footer) {
-        footer.style.position = "relative";
-        footer.style.bottom = "auto";
-        footer.style.inset = "auto";
-        footer.style.zIndex = "2";
-      }
-    } finally {
-      busy = false;
-    }
-  }
-
-  function scheduleStabilize() {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(function() {
-      scheduled = false;
-      stabilizeLayout();
-    });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function() {
-      stabilizeLayout();
-      startObserver();
-    });
-  } else {
-    stabilizeLayout();
-    startObserver();
-  }
-
-  function startObserver() {
-    var root = document.body || document.documentElement;
-    if (!root || typeof MutationObserver === "undefined") return;
-    var observer = new MutationObserver(function(mutations) {
-      for (var i = 0; i < mutations.length; i++) {
-        var m = mutations[i];
-        if (m.target && (m.target.id === "ops-desktop-mode-js" || (m.target.closest && m.target.closest(".ops-auth-grid-v2")))) {
-          continue;
-        }
-        scheduleStabilize();
-        break;
-      }
-    });
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
-    window.addEventListener("resize", scheduleStabilize);
-    window.addEventListener("load", function() {
-      stabilizeLayout();
-      setTimeout(stabilizeLayout, 250);
-      setTimeout(stabilizeLayout, 900);
-    });
-  }
-})();
-</script>
 
 </head>
 <body class="min-h-screen flex flex-col">
