@@ -2378,7 +2378,7 @@ body:has(.ops-login-shell) #appRoot {
 </style>
 
 <style id="ops-desktop-mode-fix">
-/* Патч v4: коректна версія для ПК та мобільного «Версія для ПК» без накладання футера */
+/* Патч v5: стабільний макет без відскоку після рендеру/синхронізації */
 html, body {
   min-width: 100%;
   overflow-x: hidden;
@@ -2470,54 +2470,109 @@ footer * {
 </style>
 <script id="ops-desktop-mode-js">
 (function(){
-  function groupAuthAndInfo(){
-    var headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,section"));
-    var authCard = null, infoCard = null;
-    for (var i = 0; i < headings.length; i++) {
-      var el = headings[i];
+  var busy = false;
+  var scheduled = false;
+
+  function findCardByHeading(regex) {
+    var nodes = document.querySelectorAll("h1,h2,h3,h4,div,section");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
       if (!el.children.length || el.tagName === "H2" || el.tagName === "H3") {
         var t = (el.textContent || "").trim();
-        if (!authCard && /^Авторизація в системі$/i.test(t)) {
-          authCard = el.closest("section, .rounded-2xl, .rounded-xl, .bg-white, form");
-        }
-        if (!infoCard && /^Інформація для підприємств$/i.test(t)) {
-          infoCard = el.closest("section, .rounded-2xl, .rounded-xl, .bg-white");
+        if (regex.test(t)) {
+          var card = el.closest("section, .rounded-2xl, .rounded-xl, .bg-white, form");
+          if (card) return card;
         }
       }
     }
-    if (authCard && infoCard && authCard !== infoCard) {
-      var a = authCard, b = infoCard;
-      while (a && a.parentElement) {
-        if (a.parentElement.contains(b)) break;
-        a = a.parentElement;
-      }
-      if (!a || !a.parentElement) return;
-      var parent = a.parentElement;
-      while (b && b.parentElement !== parent) b = b.parentElement;
-      if (!b || a === b) return;
-      if (parent.classList.contains("ops-auth-grid-v2")) return;
+    return null;
+  }
 
-      if (a.nextElementSibling === b) {
-        var wrap = document.createElement("div");
-        wrap.className = "ops-auth-grid-v2";
-        parent.insertBefore(wrap, a);
-        wrap.appendChild(a);
-        wrap.appendChild(b);
-      } else {
-        parent.classList.add("ops-auth-grid-v2");
+  function stabilizeLayout() {
+    if (busy) return;
+    busy = true;
+    try {
+      var authCard = findCardByHeading(/^Авторизація в системі$/i);
+      var infoCard = findCardByHeading(/^Інформація для підприємств$/i);
+
+      if (authCard && infoCard && authCard !== infoCard) {
+        var a = authCard, b = infoCard;
+        while (a && a.parentElement) {
+          if (a.parentElement.contains(b)) break;
+          a = a.parentElement;
+        }
+        if (a && a.parentElement) {
+          var parent = a.parentElement;
+          while (b && b.parentElement !== parent) b = b.parentElement;
+          if (b && a !== b && !parent.classList.contains("ops-auth-grid-v2")) {
+            var existingWrap = parent.querySelector(":scope > .ops-auth-grid-v2");
+            if (existingWrap) {
+              if (!existingWrap.contains(a)) existingWrap.appendChild(a);
+              if (!existingWrap.contains(b)) existingWrap.appendChild(b);
+            } else if (a.nextElementSibling === b) {
+              var wrap = document.createElement("div");
+              wrap.className = "ops-auth-grid-v2";
+              parent.insertBefore(wrap, a);
+              wrap.appendChild(a);
+              wrap.appendChild(b);
+            } else {
+              parent.classList.add("ops-auth-grid-v2");
+            }
+          }
+        }
       }
+
+      var footer = document.querySelector("footer");
+      if (footer) {
+        footer.style.position = "relative";
+        footer.style.bottom = "auto";
+        footer.style.inset = "auto";
+        footer.style.zIndex = "2";
+      }
+    } finally {
+      busy = false;
     }
   }
+
+  function scheduleStabilize() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(function() {
+      scheduled = false;
+      stabilizeLayout();
+    });
+  }
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function(){
-      groupAuthAndInfo();
-      setTimeout(groupAuthAndInfo, 400);
-      setTimeout(groupAuthAndInfo, 1200);
+    document.addEventListener("DOMContentLoaded", function() {
+      stabilizeLayout();
+      startObserver();
     });
   } else {
-    groupAuthAndInfo();
-    setTimeout(groupAuthAndInfo, 400);
-    setTimeout(groupAuthAndInfo, 1200);
+    stabilizeLayout();
+    startObserver();
+  }
+
+  function startObserver() {
+    var root = document.body || document.documentElement;
+    if (!root || typeof MutationObserver === "undefined") return;
+    var observer = new MutationObserver(function(mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var m = mutations[i];
+        if (m.target && (m.target.id === "ops-desktop-mode-js" || (m.target.closest && m.target.closest(".ops-auth-grid-v2")))) {
+          continue;
+        }
+        scheduleStabilize();
+        break;
+      }
+    });
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+    window.addEventListener("resize", scheduleStabilize);
+    window.addEventListener("load", function() {
+      stabilizeLayout();
+      setTimeout(stabilizeLayout, 250);
+      setTimeout(stabilizeLayout, 900);
+    });
   }
 })();
 </script>
