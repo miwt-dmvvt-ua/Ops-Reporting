@@ -2378,7 +2378,7 @@ body:has(.ops-login-shell) #appRoot {
 </style>
 
 <style id="ops-desktop-mode-fix">
-/* Патч v2: гармонійний вигляд у режимі «Версія для ПК» (ширина viewport ~980px) */
+/* Патч v3: гармонійний вигляд у режимі «Версія для ПК» (ширина viewport ~980px) та футер без відриву */
 html, body {
   min-width: 100%;
   overflow-x: hidden;
@@ -2398,8 +2398,30 @@ html, body {
   white-space: nowrap !important;
 }
 
+/* Прибираємо зайвий вертикальний розрив перед футером */
+body {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 100dvh !important;
+}
+
+main, #app, #root, .ops-main {
+  flex: 1 0 auto !important;
+}
+
+main > :last-child,
+#app > :last-child,
+.ops-auth-grid-v2 {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+footer {
+  margin-top: 0 !important;
+  flex-shrink: 0 !important;
+}
+
 @media (min-width: 900px) {
-  /* Контейнер сторінки на повну десктопну ширину */
   main, .max-w-7xl, .max-w-6xl, .max-w-5xl {
     width: 100%;
     max-width: 1280px;
@@ -2407,14 +2429,12 @@ html, body {
     margin-right: auto;
   }
 
-  /* 4 картки у hero та «Як це працює» в один ряд */
   .grid.md\:grid-cols-4,
   .grid.lg\:grid-cols-4 {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
 
-  /* Стандартні Tailwind 2-колонкові сітки від 900px (замість 1024px) */
   .grid.lg\:grid-cols-12,
   .grid.xl\:grid-cols-12 {
     display: grid !important;
@@ -2434,7 +2454,6 @@ html, body {
     align-items: start !important;
   }
 
-  /* Універсальний клас для JS-групування «Авторизація» + «Інформація для підприємств» */
   .ops-auth-grid-v2 {
     display: grid !important;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) !important;
@@ -2455,8 +2474,6 @@ footer, footer * {
 }
 </style>
 <script id="ops-desktop-mode-js">
-/* Автоматично ставить «Авторизація в системі» та «Інформація для підприємств» у 2 колонки,
-   навіть якщо у HTML вони знаходяться один під одним без спільного grid-контейнера */
 (function(){
   function groupAuthAndInfo(){
     var headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,section"));
@@ -2474,7 +2491,6 @@ footer, footer * {
       }
     }
     if (authCard && infoCard && authCard !== infoCard) {
-      // Знаходимо спільного батька та їхніх прямих нащадків-контейнерів
       var a = authCard, b = infoCard;
       while (a && a.parentElement) {
         if (a.parentElement.contains(b)) break;
@@ -2486,7 +2502,6 @@ footer, footer * {
       if (!b || a === b) return;
       if (parent.classList.contains("ops-auth-grid-v2")) return;
 
-      // Якщо це прямі сусіди у спільному контейнері — обгортаємо їх в 2-колонкову сітку
       if (a.nextElementSibling === b) {
         var wrap = document.createElement("div");
         wrap.className = "ops-auth-grid-v2";
@@ -2495,6 +2510,20 @@ footer, footer * {
         wrap.appendChild(b);
       } else {
         parent.classList.add("ops-auth-grid-v2");
+      }
+    }
+
+    // Прибираємо зайві порожні сусідні елементи між сіткою авторизації та footer
+    var footer = document.querySelector("footer");
+    var grid = document.querySelector(".ops-auth-grid-v2");
+    if (footer && grid && grid.parentElement === footer.parentElement) {
+      var cur = grid.nextElementSibling;
+      while (cur && cur !== footer) {
+        var next = cur.nextElementSibling;
+        if (!cur.textContent.trim() && cur.offsetHeight < 40) {
+          cur.style.display = "none";
+        }
+        cur = next;
       }
     }
   }
