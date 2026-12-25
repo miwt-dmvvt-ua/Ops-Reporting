@@ -2993,9 +2993,10 @@ footer * {
 
     function parseIceBulletin(cleanText, fname){
       var src = String(cleanText||"").replace(/\r/g,"\n");
-      // normalize whitespace but keep newlines from table extraction
-      src = src.replace(/[ \t]+/g," ").replace(/\n+/g,"\n").trim();
-      var flat = src.replace(/\n/g," ");
+      // normalize whitespace but keep newlines from table extraction;
+      // прибрати зайві пробіли всередині чисел (артефакти DOCX: «4 84» → «484»)
+      src = src.replace(/[ \t]+/g," ").replace(/(\d)\s+(?=\d)/g,"$1").replace(/\n+/g,"\n").trim();
+      var flat = src.replace(/\n/g," ").replace(/(\d)\s+(?=\d)/g,"$1");
 
       // Номер форми: «№ Л – 12», «№ Л-2», «№ Л – –1»; терпимо до злиття з датою («№ Л – 1216.12.2026» -> 12)
       var DASH = "[\\-–—−‑\\s]*";
@@ -3039,7 +3040,7 @@ footer * {
         {keys:["Бузько-Дніпровсько-Лиманський канал","БДЛК"], name:"Бузько-Дніпровсько-Лиманський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["Херсонський морський канал","ХМК"], name:"Херсонський морський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["п. Миколаїв","порт Миколаїв"], name:"Морський порт Миколаїв", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {keys:["СМП Ольвія","СМП «Ольвія»","Ольвія (Октябрськ)"], name:"СМП «Ольвія»", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
+        {keys:["СМП Ольвія","СМП «Ольвія»","Ольвія (Октябрськ)","СМП Ольвія (Октябрськ)","СМП «Ольвія» (Октябрськ)"], name:"СМП «Ольвія»", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["п. Херсон","порт Херсон"], name:"Морський порт Херсон", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["п. Білгород - Дністровський","п. Білгород-Дністровський"], name:"Морський порт Білгород-Дністровський", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
         {keys:["п. Чорноморськ","порт Чорноморськ"], name:"Морський порт Чорноморськ", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
@@ -3099,15 +3100,27 @@ footer * {
         if(q2){ q2.forEach(function(x){ var t=x.replace(/[«»"]/g,"").trim(); if(t.length>2 && !/Бистре|Ольвія/i.test(t) && vessels.join(" ").indexOf(t)<0){ /* keep only if near vessel keywords */ }}); }
 
         var noteText = "";
-        var noteRx = /(?:На\s+виконання|філією\s+[«"]?Ольвія[»"]?|службовими\s+листами|доопрацьований\s+проєкт|фінансового\s+плану|ДК\s*021\s*:\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:)([\s\S]*)/i;
+        var noteRx = /(?:На\s+виконання\s+окремих\s+доручень|На\s+виконання|філією\s+[«"]?Ольвія[»"]?|службовими\s+листами|доопрацьований\s+проєкт|фінансового\s+плану|ДК\s*021\s*:?\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:)([\s\S]*)/i;
         if(noteRx.test(seg)){
           var nmNote = seg.match(noteRx);
           noteText = nmNote ? nmNote[0]
-            .replace(/\s*\|\s*(?:СМП\s+[«"]?Ольвія[»"]?|п\.\s*[^|:]+)\s*:?\s*(?:Порт\s+(?:не\s+)?працює|БДЛК|ХМК).*$/i,"")
+            // не обрізати на «Порт не працює» всередині примітки Ольвії — лише наступний об'єкт таблиці
+            .replace(/\s*\|\s*(?:п\.\s*Херсон|п\.\s*Миколаїв|п\.\s*Білгород|п\.\s*Чорноморськ|п\.\s*Одеса|п\.\s*Південний|п\.\s*Скадовськ|п\.\s*Маріуполь|БДЛК\s*:|ХМК\s*:).*$/i,"")
+            .replace(/(\d)\s+(?=\d)/g,"$1")
+            .replace(/\s*\|\s*/g," ")
             .replace(/\s+/g," ")
-            .replace(/[\s|;]+$/,"")
+            .replace(/[\s|;.,]+$/,"")
             .trim() : "";
         }
+        // Нормалізація зайвих пробілів у полях (типові артефакти DOCX)
+        function normSp(s){ return s==null?s:String(s).replace(/(\d)\s+(?=\d)/g,"$1").replace(/\s+/g," ").trim(); }
+        waterLevel = normSp(waterLevel);
+        iceCondition = normSp(iceCondition);
+        wind = normSp(wind);
+        if(tAirM) tAirM = [tAirM[0], normSp(tAirM[1])];
+        if(tWaterM) tWaterM = [tWaterM[0], normSp(tWaterM[1])];
+        if(visM) visM = [visM[0], normSp(visM[1])];
+        noteText = normSp(noteText);
 
         return {
           waterLevel: waterLevel, iceCondition: iceCondition, hasIce: hasIce,
@@ -3141,7 +3154,7 @@ footer * {
             var m = flat.match(new RegExp(esc2+".{0,4000}","i"));
             if(m){
               var fields0 = parseFields(m[0]);
-              records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:m[0].slice(0,2500)}, fields0));
+              records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:m[0].slice(0,8000)}, fields0));
               used[obj.name]=1;
               break;
             }
@@ -3169,7 +3182,7 @@ footer * {
           if(/ХМК\s*:\s*:?\s*закрито/i.test(flat) && /Херсонський|ХМК/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
           if(/Бистре[\s\S]{0,40}відкрито\s+для\s+руху/i.test(flat) && /Бистре/i.test(obj.name)){ fields.isOpenOrWorking=true; fields.workStatus="Відкрито для руху суден"; }
         }
-        records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:chunk.slice(0,2500)}, fields));
+        records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:chunk.slice(0,8000)}, fields));
         used[obj.name]=1;
       });
 
@@ -3622,7 +3635,16 @@ React.useEffect(function(){syncFromSupabase();},[]);
     var viewProfile=!sess?"guest":(sess.role==="admin"?(adminView==="all"?"admin":adminView):enterpriseProfile(curEnt));
     var scopedReports=!sess?[]:(sess.role==="admin"?db.reports.filter(function(r){return adminView==="all"||reportProfile(r)===adminView;}):db.reports.filter(function(r){return r.enterpriseId===sess.enterpriseId;}));
     var latestMprs=scopedReports.find(function(r){return r.reportType==="mprs_daily";}), bestMprs=scopedReports.find(function(r){return r.reportType==="mprs_daily"&&(r.mprsIndicators||[]).some(function(i){return i.indicatorCode==="war_zone_escort"&&i.ytdCount>0;});})||latestMprs;
-    var allAmpuList=scopedReports.filter(function(r){return r.reportType==="ampu_bulletin";}).slice().sort(function(a,b){var ka=normDateStr(a.reportDate)+" "+(a.reportTime||""),kb=normDateStr(b.reportDate)+" "+(b.reportTime||"");return kb.localeCompare(ka);}), latestAmpu=(mapAmpuId==="latest"?allAmpuList[0]:allAmpuList.find(function(r){return String(r.id)===String(mapAmpuId);}))||allAmpuList[0]||null;
+    var allAmpuList=scopedReports.filter(function(r){
+      // Морська карта: лише звичайні бюлетені АМПУ (не льодові Л), слоти 06:00 та 20:00.
+      // Льодові теж часто на 06:00 — їх підтягування дає накладання статусів каналів/портів.
+      if(r.reportType!=="ampu_bulletin") return false;
+      if(r.rawPayload&&r.rawPayload.iceBulletin) return false;
+      var t=String(r.reportTime||"").replace(".",":").trim();
+      if(t.length===4&&t.indexOf(":")===1) t="0"+t;
+      if(t!=="06:00"&&t!=="20:00") return false;
+      return true;
+    }).slice().sort(function(a,b){var ka=normDateStr(a.reportDate)+" "+(a.reportTime||""),kb=normDateStr(b.reportDate)+" "+(b.reportTime||"");return kb.localeCompare(ka);}), latestAmpu=(mapAmpuId==="latest"?allAmpuList[0]:allAmpuList.find(function(r){return String(r.id)===String(mapAmpuId);}))||allAmpuList[0]||null;
     var allAmpuChrono=allAmpuList.slice().reverse(); // oldest → newest for animation
     var mapAmpuIdx=latestAmpu?allAmpuList.findIndex(function(r){return String(r.id)===String(latestAmpu.id);}):-1;
     var mapAmpuChronoIdx=latestAmpu?allAmpuChrono.findIndex(function(r){return String(r.id)===String(latestAmpu.id);}):-1;
@@ -3924,7 +3946,21 @@ React.useEffect(function(){syncFromSupabase();},[]);
       );
     }
 
-    var filteredReports=scopedReports.filter(function(r){if(entFilter!=="all"&&String(r.enterpriseId)!==String(entFilter))return false;if(typeFilter!=="all"&&r.reportType!==typeFilter)return false;var d=normDateStr(r.reportDate);if(repListFrom&&d&&d<repListFrom)return false;if(repListTo&&d&&d>repListTo)return false;if(!search.trim())return true;var q=search.toLowerCase();return(r.title||"").toLowerCase().indexOf(q)>=0||(r.reportDate||"").indexOf(q)>=0||(r.sourceFilename||"").toLowerCase().indexOf(q)>=0||(r.summaryNotes||"").toLowerCase().indexOf(q)>=0;});
+    var filteredReports=scopedReports.filter(function(r){
+      if(entFilter!=="all"&&String(r.enterpriseId)!==String(entFilter))return false;
+      if(typeFilter!=="all"){
+        var isIce=r.reportType==="ampu_ice"||(r.rawPayload&&r.rawPayload.iceBulletin);
+        if(typeFilter==="ampu_ice"){ if(!isIce) return false; }
+        else if(typeFilter==="ampu_bulletin"){ if(r.reportType!=="ampu_bulletin"||isIce) return false; }
+        else if(r.reportType!==typeFilter) return false;
+      }
+      var d=normDateStr(r.reportDate);
+      if(repListFrom&&d&&d<repListFrom)return false;
+      if(repListTo&&d&&d>repListTo)return false;
+      if(!search.trim())return true;
+      var q=search.toLowerCase();
+      return(r.title||"").toLowerCase().indexOf(q)>=0||(r.reportDate||"").indexOf(q)>=0||(r.sourceFilename||"").toLowerCase().indexOf(q)>=0||(r.summaryNotes||"").toLowerCase().indexOf(q)>=0||(r.rawPayload&&r.rawPayload.iceBulletin&&String(r.rawPayload.iceBulletin.documentNumber||"").toLowerCase().indexOf(q)>=0);
+    });
     var selectedReport=filteredReports.find(function(r){return r.id===selId;})||filteredReports[0]||null;
     var filteredIncidents=allIncidents.filter(function(inc){return incFilter==="all"||inc.severity===incFilter;});
     var mprsReportsChron=scopedReports.filter(function(r){return r.reportType==="mprs_daily";}).slice().reverse();
@@ -4186,11 +4222,11 @@ React.useEffect(function(){syncFromSupabase();},[]);
         if(seen[k]) return; seen[k]=1;
         list.push({canalName:name, reason:reason||"Закрито", source:src, reportDate:date, reportTime:time});
       }
-      var ampuList=db.reports.filter(function(r){return r.reportType==="ampu_bulletin";}).slice().sort(function(a,b){return (normDateStr(b.reportDate)+(b.reportTime||"")).localeCompare(normDateStr(a.reportDate)+(a.reportTime||""));});
+      var ampuList=db.reports.filter(function(r){return r.reportType==="ampu_bulletin"&&!(r.rawPayload&&r.rawPayload.iceBulletin);}).slice().sort(function(a,b){return (normDateStr(b.reportDate)+(b.reportTime||"")).localeCompare(normDateStr(a.reportDate)+(a.reportTime||""));});
       var lastAmpu=ampuList[0]||null;
       if(lastAmpu&&lastAmpu.canalStatuses){
         lastAmpu.canalStatuses.forEach(function(c){
-          if(c && c.isOpen===false) pushC(c.canalName, c.reason||c.statusText, (lastAmpu.rawPayload&&lastAmpu.rawPayload.iceBulletin)?"Льодовий Л / АМПУ":"Бюлетень АМПУ", lastAmpu.reportDate, lastAmpu.reportTime);
+          if(c && c.isOpen===false) pushC(c.canalName, c.reason||c.statusText, "Бюлетень АМПУ", lastAmpu.reportDate, lastAmpu.reportTime);
         });
       }
       if(latestIceForAlert&&latestIceForAlert.rawPayload&&latestIceForAlert.rawPayload.iceBulletin){
@@ -4561,7 +4597,7 @@ React.useEffect(function(){syncFromSupabase();},[]);
           var showMprsDash=!!selEntObj&&(/мпрс/i.test(selEntObj.shortName||"")||/мпрс/i.test(selEntObj.name||""));
           if(!showAmpuDash&&!showMprsDash) return null;
 
-          var allAmpuReps=db.reports.filter(function(r){return r.reportType==="ampu_bulletin";});
+          var allAmpuReps=db.reports.filter(function(r){return r.reportType==="ampu_bulletin"&&!(r.rawPayload&&r.rawPayload.iceBulletin);});
           var allMprsReps=db.reports.filter(function(r){return r.reportType==="mprs_daily";}).slice().sort(function(a,b){return (normDateStr(a.reportDate)+(a.reportTime||"")).localeCompare(normDateStr(b.reportDate)+(b.reportTime||""));});
           var lastMprsRep=allMprsReps[allMprsReps.length-1]||null;
           var lastAmpuRep=allAmpuReps.slice().sort(function(a,b){return (normDateStr(b.reportDate)+(b.reportTime||"")).localeCompare(normDateStr(a.reportDate)+(a.reportTime||""));})[0]||null;
