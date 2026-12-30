@@ -5,8 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="Ops-Reporting — Система оперативної звітності морського та внутрішнього водного транспорту">
 <meta name="theme-color" content="#0f766e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ops-Reporting">
+<meta name="application-name" content="Ops-Reporting">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("ps_theme")||"brand"}catch(e){document.documentElement.dataset.theme="brand"}</script>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚓</text></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <title>Ops-Reporting — Оперативна аналітика МПРС та АМПУ</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
 <link rel="stylesheet" href="assets/tailwind.min.css">
@@ -2812,10 +2820,20 @@ footer * {
   function toIsoDate(dmy){var p=dmy.split(".");return p[2]+"-"+p[1]+"-"+p[0];}
   // Текст із word/document.xml у порядку документа. Таби/розриви рядка -> пробіл (інакше «№ Л – 1» і дата зливаються в «1216.12.2026»),
   // клітинки таблиць -> «a | b | c», абзаци всередині клітинки розділяються пробілом, дубльований mc:Fallback пропускається.
+  // Злиті комірки: gridSpan -> повторюємо текст у додаткових колонках-плейсхолдерах; vMerge (continue) -> «» (порожня колонка),
+  // щоб індекси C0–C3 (об'єкт | характеристика | заходи | примітки) не зсувались.
   function docxXmlToText(xmlStr){
     var xmlDoc=new DOMParser().parseFromString(xmlStr,"application/xml");
     var body=xmlDoc.getElementsByTagNameNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main","body")[0]||xmlDoc.getElementsByTagName("w:body")[0]||xmlDoc.documentElement;
     function ln(n){return n.localName||String(n.tagName||"").replace(/^[^:]*:/,"");}
+    function attr(n,name){
+      if(!n||!n.attributes) return null;
+      for(var i=0;i<n.attributes.length;i++){
+        var a=n.attributes[i];
+        if(a.localName===name||a.name===name||a.name==="w:"+name) return a.value;
+      }
+      return null;
+    }
     function inline(n){
       var out="";
       for(var c=n.firstChild;c;c=c.nextSibling){
@@ -2829,43 +2847,87 @@ footer * {
       }
       return out;
     }
-    function blocks(parent,out){
+    function cellMeta(tc){
+      var span=1, vMerge=null;
+      for(var c=tc.firstChild;c;c=c.nextSibling){
+        if(c.nodeType!==1||ln(c)!=="tcPr") continue;
+        for(var p=c.firstChild;p;p=p.nextSibling){
+          if(p.nodeType!==1) continue;
+          var pt=ln(p);
+          if(pt==="gridSpan"){ var v=attr(p,"val"); span=Math.max(1,parseInt(v||"1",10)||1); }
+          if(pt==="vMerge"){ vMerge=attr(p,"val")||"continue"; }
+        }
+      }
+      return {span:span, vMerge:vMerge};
+    }
+    // depth>0: всередині клітинки (вкладена таблиця). Рядки не пушимо як top-level,
+    // а стискаємо в «[tbl] a | b ‖ c | d», щоб батьківська 4-колонкова сітка не ламалась.
+    function blocks(parent,out,depth){
+      depth=depth||0;
       for(var c=parent.firstChild;c;c=c.nextSibling){
         if(c.nodeType!==1) continue;
         var t=ln(c);
         if(t==="p"){ var s=inline(c).replace(/\s+/g," ").trim(); if(s) out.push(s); }
         else if(t==="tbl"){
+          var colCarry={};
+          var nestedRows=[];
           for(var r=c.firstChild;r;r=r.nextSibling){
             if(r.nodeType!==1||ln(r)!=="tr") continue;
             var cols=[];
+            var gridCol=0;
             for(var tc=r.firstChild;tc;tc=tc.nextSibling){
               if(tc.nodeType!==1||ln(tc)!=="tc") continue;
-              var sub=[]; blocks(tc,sub);
+              var meta=cellMeta(tc);
+              var sub=[]; blocks(tc,sub,depth+1);
               var ct=sub.join(" ").replace(/\s+/g," ").trim();
-              if(ct) cols.push(ct);
+              if(meta.vMerge==="continue"){
+                ct = colCarry[gridCol] || "";
+              } else if(meta.vMerge==="restart" || (meta.vMerge==null && ct)){
+                if(ct) colCarry[gridCol]=ct;
+              } else if(!ct && colCarry[gridCol] && meta.vMerge){
+                ct = colCarry[gridCol];
+              }
+              cols.push(ct);
+              for(var s=1;s<meta.span;s++){ cols.push(""); gridCol++; }
+              gridCol++;
             }
-            if(cols.length) out.push(cols.join(" | "));
+            while(cols.length && !cols[cols.length-1]) cols.pop();
+            if(cols.length) nestedRows.push(cols.join(" | "));
+          }
+          if(depth>0){
+            if(nestedRows.length) out.push("[tbl] "+nestedRows.join(" ‖ "));
+          } else {
+            nestedRows.forEach(function(row){ out.push(row); });
           }
         }
-        else if(t==="sdt"||t==="sdtContent"||t==="customXml"||t==="ins"||t==="smartTag"||t==="AlternateContent"||t==="Choice"||t==="txbxContent") blocks(c,out);
+        else if(t==="sdt"||t==="sdtContent"||t==="customXml"||t==="ins"||t==="smartTag"||t==="AlternateContent"||t==="Choice"||t==="txbxContent") blocks(c,out,depth);
       }
     }
-    var out=[]; blocks(body,out);
+    var out=[]; blocks(body,out,0);
     return out.join("\n");
   }
-  // Послідовна нумерація льодових бюлетенів Л-1, Л-2, Л-3 …: номер з документа/імені файлу звіряється з рядом
-  // уже збережених бюлетенів (друкарська помилка на кшталт «Л – 12» замість «Л – 2» виправляється).
+  // Нумерація льодових бюлетенів Л-1, Л-2, Л-3 …: пріоритет — номер з імені файлу, далі з документа.
+  // Примусова послідовність лише для явних друкарських помилок (шаблон «Л – 12» замість «Л – 2»,
+  // або номер у документі не оновили і він ≤ попереднього). Великі розриви (Л-12 → Л-16) зберігаємо.
   function resolveIceNumber(parsedNum,fileNum,prevNum){
-    if(prevNum!=null){
+    // Ім'я файлу («Льодова Л-16 на …») — найнадійніше джерело
+    if(fileNum!=null){
+      if(prevNum==null) return fileNum;
+      // якщо в файлі явний номер — довіряємо йому (у т.ч. після Л-12 → Л-13, Л-16 тощо)
+      return fileNum;
+    }
+    if(parsedNum!=null){
+      if(prevNum==null) return parsedNum;
       var exp=prevNum+1;
       if(parsedNum===exp) return parsedNum;
-      if(fileNum===exp) return fileNum;
-      if(parsedNum!=null&&parsedNum>prevNum&&parsedNum-prevNum<=3) return parsedNum;
-      if(fileNum!=null&&fileNum>prevNum&&fileNum-prevNum<=3) return fileNum;
-      return exp;
+      // Повтор того самого номера (шаблон не оновили) → наступний послідовний
+      if(parsedNum<=prevNum) return exp;
+      // Класична друкарська помилка: «Л – 12» замість «Л – 2» при prev < 10
+      if(prevNum<10 && parsedNum>=10 && (parsedNum%10)=== (exp%10) && Math.floor(parsedNum/10)===1) return exp;
+      // Інакше зберігаємо номер з документа (допускаємо будь-який розрив)
+      return parsedNum;
     }
-    if(parsedNum!=null&&fileNum!=null&&parsedNum!==fileNum) return fileNum;
-    return parsedNum!=null?parsedNum:fileNum;
+    return prevNum!=null ? prevNum+1 : null;
   }
   function renumberIceBulletin(parsed,filename,reports){
     var ib=parsed&&parsed.rawPayload&&parsed.rawPayload.iceBulletin; if(!ib) return parsed;
@@ -3040,7 +3102,7 @@ footer * {
         {keys:["Бузько-Дніпровсько-Лиманський канал","БДЛК"], name:"Бузько-Дніпровсько-Лиманський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["Херсонський морський канал","ХМК"], name:"Херсонський морський канал", kind:"canal", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["п. Миколаїв","порт Миколаїв"], name:"Морський порт Миколаїв", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
-        {keys:["СМП Ольвія","СМП «Ольвія»","Ольвія (Октябрськ)","СМП Ольвія (Октябрськ)","СМП «Ольвія» (Октябрськ)"], name:"СМП «Ольвія»", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
+        {keys:["СМП Ольвія (Октябрськ)","СМП «Ольвія» (Октябрськ)","Ольвія (Октябрськ)","СМП Ольвія","СМП «Ольвія»","Октябрськ"], name:"СМП «Ольвія»", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["п. Херсон","порт Херсон"], name:"Морський порт Херсон", kind:"port", sector:"II. БДЛК та Херсонський морський канал"},
         {keys:["п. Білгород - Дністровський","п. Білгород-Дністровський"], name:"Морський порт Білгород-Дністровський", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
         {keys:["п. Чорноморськ","порт Чорноморськ"], name:"Морський порт Чорноморськ", kind:"port", sector:"IV. Північно-західна частина Чорного моря"},
@@ -3065,6 +3127,70 @@ footer * {
         lines = tmp.split(/\n/).map(function(l){return l.trim();}).filter(Boolean);
       }
 
+      // --- Парсинг за структурою таблиці Word (4 колонки: об'єкт | характеристика | заходи | примітки) ---
+      // docxXmlToText з'єднує клітинки через « | », тож рядок таблиці = один line з розділювачами.
+      function splitTableCols(line){
+        var parts = String(line||"").split(/\s*\|\s*/);
+        return parts.map(function(p){return p.replace(/\s+/g," ").trim();}).filter(function(p,i,a){
+          // зберігаємо всі колонки; порожні прибираємо лише з країв
+          return true;
+        });
+      }
+      function matchObjectInNameCol(nameCol, obj){
+        if(!nameCol) return false;
+        for(var ki=0; ki<obj.keys.length; ki++){
+          var esc = obj.keys[ki].replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
+          if(new RegExp(esc,"i").test(nameCol)) return true;
+        }
+        return false;
+      }
+      // Спробувати зібрати records напряму з рядків таблиці (надійніше для Ольвії та інших)
+      var tableRecords = [];
+      var tableUsed = {};
+      if(lines.filter(function(l){return (l.match(/\|/g)||[]).length>=2;}).length >= 5){
+        lines.forEach(function(line){
+          if((line.match(/\|/g)||[]).length < 1) return;
+          var cols = splitTableCols(line);
+          // типово: [name, characteristic, measures, notes]; порожні клітинки могли зсунути індекси
+          var nameCol = cols[0]||"";
+          var charCol = cols[1]||"";
+          var measCol = cols[2]||"";
+          var noteCol = cols[3]||"";
+          // якщо 3 колонки (порожня клітинка пропущена) — евристика
+          if(cols.length===3){
+            if(/БДЛК|ХМК|закрито|відкрито/i.test(cols[2]) && !/Рівень\s+води/i.test(cols[1])){
+              nameCol = cols[0]; charCol = cols[1]; measCol = ""; noteCol = cols[2];
+            } else if(/Порт\s+(?:не\s+)?працює/i.test(cols[2])){
+              nameCol = cols[0]; charCol = cols[1]; measCol = ""; noteCol = cols[2];
+            }
+          }
+          if(cols.length===2 && /Порт\s+(?:не\s+)?працює|закрито|відкрито/i.test(cols[1])){
+            nameCol = cols[0]; charCol = ""; measCol = ""; noteCol = cols[1];
+          }
+          knownObjects.forEach(function(obj){
+            if(tableUsed[obj.name]) return;
+            if(!matchObjectInNameCol(nameCol, obj) && !matchObjectInNameCol(line, obj)) return;
+            // для Ольвії/портів: name має бути в першій колонці або на початку рядка
+            if(obj.kind==="port" && !matchObjectInNameCol(nameCol, obj) && !new RegExp("^\\s*"+obj.keys[0].replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*"),"i").test(line)) return;
+            tableUsed[obj.name]=1;
+            var seg = [nameCol, charCol, measCol, noteCol].filter(Boolean).join(" | ");
+            // для каналів у секційному рядку characteristic може містити назву каналу
+            if(obj.kind==="canal"){
+              if(/БДЛК|Бузько/i.test(obj.name) && /БДЛК\s*:\s*:?\s*закрито/i.test(line+flat)){
+                seg = line + " | БДЛК: закрито";
+              }
+              if(/Херсонський|ХМК/i.test(obj.name) && /ХМК\s*:\s*:?\s*закрито/i.test(line+flat)){
+                seg = line + " | ХМК: закрито";
+              }
+              if(/Бистре/i.test(obj.name) && /Бистре[\s\S]{0,40}відкрито\s+для\s+руху/i.test(line+flat)){
+                seg = (seg||line) + " | відкрито для руху суден";
+              }
+            }
+            tableRecords.push({obj:obj, seg:seg, nameCol:nameCol, charCol:charCol, measCol:measCol, noteCol:noteCol});
+          });
+        });
+      }
+
       function parseFields(seg){
         var wlM = seg.match(/Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:\s+\d+)*(?:\s*\(\s*[+-]?\s*\d+\s*\))?)\s*(?:см|cм)?/i);
         var waterLevel = wlM ? (wlM[1].replace(/(\d)\s+(?=\d)/g,"$1").replace(/\s+/g," ").trim()+" см") : null;
@@ -3073,7 +3199,8 @@ footer * {
         var iceCondition = iceM ? iceM[0].trim() : (waterLevel ? "Дані про лід не зазначено" : "—");
         var hasIce = /дрейфуючий\s+лід|припай|шуга|лід\s+\d/i.test(iceCondition) && !/льоду\s+немає/i.test(iceCondition);
 
-        var windM = seg.match(/Вітер\s+([A-ZА-ЯІЇЄҐ]{1,4}\s*=\s*[^|]{1,40}?)(?=\.?\s*(?:Т\s*пов|Т\s*води|Видимість|Рівень|\||$))/i);
+        var windM = seg.match(/Вітер\s+([A-ZА-ЯІЇЄҐ]{1,4}\s*=\s*[^|]{1,40}?)(?=\.?\s*(?:Т\s*пов|Т\s*води|Видимість|Рівень|\||$))/i)
+          || seg.match(/Вітер\s*=\s*(штиль|тихий|[^|]{1,40}?)(?=\.?\s*(?:Т\s*пов|Т\s*води|Видимість|Рівень|\||$))/i);
         var wind = windM ? windM[1].trim().replace(/[,;]+$/,"") : null;
         var tAirM = seg.match(/Т\s*пов\.\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
         var tWaterM = seg.match(/Т\s*води\s*=?\s*([+-]?\s*\d+(?:[.,]\d+)?\s*˚?C?)/i);
@@ -3100,12 +3227,14 @@ footer * {
         if(q2){ q2.forEach(function(x){ var t=x.replace(/[«»"]/g,"").trim(); if(t.length>2 && !/Бистре|Ольвія/i.test(t) && vessels.join(" ").indexOf(t)<0){ /* keep only if near vessel keywords */ }}); }
 
         var noteText = "";
-        var noteRx = /(?:На\s+виконання\s+окремих\s+доручень|На\s+виконання|філією\s+[«"]?Ольвія[»"]?|службовими\s+листами|доопрацьований\s+проєкт|фінансового\s+плану|ДК\s*021\s*:?\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:)([\s\S]*)/i;
+        // Примітка Ольвії (довгий текст про фінплан / доручення АМПУ) та інші службові примітки
+        var noteRx = /(?:На\s+виконання\s+окремих\s+доручень|На\s+виконання|філією\s+[«"]?Ольвія[»"]?|службовими\s+листами|доопрацьований\s+проєкт|фінансового\s+плану|ДК\s*021\s*:?\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|Послуги\s+з\s+обслуговування\s+водних|Заходи\s*:|Примітк[аи]\s*:)([\s\S]*)/i;
         if(noteRx.test(seg)){
           var nmNote = seg.match(noteRx);
           noteText = nmNote ? nmNote[0]
-            // не обрізати на «Порт не працює» всередині примітки Ольвії — лише наступний об'єкт таблиці
-            .replace(/\s*\|\s*(?:п\.\s*Херсон|п\.\s*Миколаїв|п\.\s*Білгород|п\.\s*Чорноморськ|п\.\s*Одеса|п\.\s*Південний|п\.\s*Скадовськ|п\.\s*Маріуполь|БДЛК\s*:|ХМК\s*:).*$/i,"")
+            // не обрізати на «Порт не працює» / «СМП Ольвія:» всередині примітки — лише наступний об'єкт таблиці
+            .replace(/\s*\|\s*(?:п\.\s*Херсон|п\.\s*Миколаїв|п\.\s*Білгород|п\.\s*Чорноморськ|п\.\s*Одеса|п\.\s*Південний|п\.\s*Скадовськ|п\.\s*Маріуполь|п\.\s*Рені|п\.\s*Ізмаїл|БДЛК\s*:|ХМК\s*:|IV\.|ІІІ\.).*$/i,"")
+            .replace(/\s*(?:п\.\s*Херсон|IV\.|ІІІ\.)[\s\S]*$/i,"")
             .replace(/(\d)\s+(?=\d)/g,"$1")
             .replace(/\s*\|\s*/g," ")
             .replace(/\s+/g," ")
@@ -3131,9 +3260,43 @@ footer * {
         };
       }
 
-      // Build segments: for each object find best matching line/block
+      // Build segments: спочатку з рядків таблиці Word (4 колонки), інакше — евристика по рядках/flat
       var used = {};
       var records = [];
+      if(tableRecords.length >= 5){
+        tableRecords.forEach(function(tr){
+          var obj = tr.obj;
+          if(used[obj.name]) return;
+          var fields = parseFields(tr.seg);
+          // Для Ольвії: довга примітка часто в колонці «Заходи» (measCol), статус — у «Примітки»
+          if(/Ольвія/i.test(obj.name)){
+            if(tr.measCol && /На\s+виконання|філією|фінансов|ДК\s*021|доручень\s+ДП/i.test(tr.measCol)){
+              fields.note = (fields.note && fields.note.length > tr.measCol.length) ? fields.note : tr.measCol.replace(/\s+/g," ").trim();
+            }
+            if(tr.noteCol && /Порт\s+не\s+працює/i.test(tr.noteCol)){
+              fields.workStatus = "Порт не працює";
+              fields.isOpenOrWorking = false;
+            }
+            if(tr.charCol && /Рівень\s+води/i.test(tr.charCol)){
+              var f2 = parseFields(tr.charCol + " | " + (tr.noteCol||""));
+              if(f2.waterLevel) fields.waterLevel = f2.waterLevel;
+              if(f2.iceCondition && f2.iceCondition !== "—") fields.iceCondition = f2.iceCondition;
+              if(f2.wind) fields.wind = f2.wind;
+              if(f2.airTemp) fields.airTemp = f2.airTemp;
+              if(f2.waterTemp) fields.waterTemp = f2.waterTemp;
+              if(f2.visibility) fields.visibility = f2.visibility;
+            }
+          }
+          if(obj.kind==="canal"){
+            if(/БДЛК\s*:\s*:?\s*закрито/i.test(flat) && /БДЛК|Бузько/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
+            if(/ХМК\s*:\s*:?\s*закрито/i.test(flat) && /Херсонський|ХМК/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
+            if(/Бистре[\s\S]{0,40}відкрито\s+для\s+руху/i.test(flat) && /Бистре/i.test(obj.name)){ fields.isOpenOrWorking=true; fields.workStatus="Відкрито для руху суден"; }
+          }
+          records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:tr.seg.slice(0,8000)}, fields));
+          used[obj.name]=1;
+        });
+      }
+      // Fallback / доповнення об'єктів, яких не знайшли в таблиці
       knownObjects.forEach(function(obj){
         if(used[obj.name]) return;
         var bestIdx = -1, bestKey = null;
@@ -3141,17 +3304,16 @@ footer * {
           for(var ki=0; ki<obj.keys.length; ki++){
             var esc = obj.keys[ki].replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
             if(new RegExp(esc,"i").test(lines[li])){
-              // prefer lines that start with the key or contain port status
               bestIdx = li; bestKey = obj.keys[ki]; break;
             }
           }
           if(bestIdx>=0) break;
         }
         if(bestIdx<0){
-          // search in flat
           for(var ki2=0; ki2<obj.keys.length; ki2++){
             var esc2 = obj.keys[ki2].replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
-            var m = flat.match(new RegExp(esc2+".{0,4000}","i"));
+            var win = /Ольвія|Октябрськ/i.test(obj.name) ? 6000 : 4000;
+            var m = flat.match(new RegExp(esc2+".{0,"+win+"}","i"));
             if(m){
               var fields0 = parseFields(m[0]);
               records.push(Object.assign({objectName:obj.name,kind:obj.kind,sector:obj.sector,rawSegment:m[0].slice(0,8000)}, fields0));
@@ -3161,22 +3323,22 @@ footer * {
           }
           return;
         }
-        // join current line + following lines until next object key
+        var maxLook = /Ольвія|Октябрськ/i.test(obj.name) ? 60 : 30;
         var chunk = lines[bestIdx];
-        for(var j=bestIdx+1; j<Math.min(lines.length, bestIdx+25); j++){
+        for(var j=bestIdx+1; j<Math.min(lines.length, bestIdx+maxLook); j++){
           var stop=false;
           knownObjects.forEach(function(o2){
             if(o2.name===obj.name) return;
             o2.keys.forEach(function(k2){
+              if(k2.length < 5 && !/Ольвія|Октябрськ/i.test(k2)) return;
               var e3 = k2.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*");
-              if(new RegExp("^"+e3,"i").test(lines[j]) || new RegExp("\\|\\s*"+e3,"i").test(lines[j])) stop=true;
+              if(new RegExp("^"+e3,"i").test(lines[j]) || new RegExp("\\|\\s*"+e3,"i").test(lines[j]) || new RegExp("(?:^|\\s)"+e3+"(?:\\s|;|$)","i").test(lines[j])) stop=true;
             });
           });
           if(stop) break;
           chunk += " | " + lines[j];
         }
         var fields = parseFields(chunk);
-        // canal special: БДЛК/ХМК closed markers
         if(obj.kind==="canal"){
           if(/БДЛК\s*:\s*:?\s*закрито/i.test(flat) && /БДЛК|Бузько/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
           if(/ХМК\s*:\s*:?\s*закрито/i.test(flat) && /Херсонський|ХМК/i.test(obj.name)){ fields.isOpenOrWorking=false; fields.workStatus="Закрито"; }
@@ -6299,6 +6461,16 @@ function isInactiveStatus(status) {
   });
 })();
 /* === END OPS ICE QUALITY UI BRIDGE V2 === */
+</script>
+<script>
+/* PWA: реєстрація service worker (HTTPS або localhost) */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function (err) {
+      console.warn("SW register failed:", err);
+    });
+  });
+}
 </script>
 </body>
 </html>
