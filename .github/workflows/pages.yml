@@ -60,12 +60,17 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf _site
-          mkdir -p _site/assets
+          mkdir -p _site/assets/icons
           cp index.html _site/
           cp .nojekyll _site/
           cp assets/tailwind.min.css _site/assets/
+          cp manifest.webmanifest sw.js _site/
+          cp assets/icons/*.png _site/assets/icons/
           [ -f USER_GUIDE.md ] && cp USER_GUIDE.md _site/
           [ -f README.md ] && cp README.md _site/
+          test -f _site/manifest.webmanifest
+          test -f _site/sw.js
+          test -f _site/assets/icons/icon-192.png
           echo "=== _site ==="
           find _site -type f | sort
           du -sh _site _site/assets/tailwind.min.css
