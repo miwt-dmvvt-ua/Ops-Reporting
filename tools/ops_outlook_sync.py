@@ -113,6 +113,10 @@ def extract_text_docx(path):
 
     Таби/розриви рядка -> пробіл (інакше «№ Л – 1» і дата в шапці зливаються в «1216.12.2026»),
     клітинки таблиць розділяються « | », дубльований mc:Fallback пропускається.
+
+    Злиті комірки:
+      - w:gridSpan  — додаткові порожні колонки-плейсхолдери (збереження індексів C0–C3);
+      - w:vMerge restart/continue — вертикальне об'єднання: continue успадковує текст restart.
     """
     with zipfile.ZipFile(path) as z:
         xml_bytes = z.read("word/document.xml")
@@ -121,6 +125,9 @@ def extract_text_docx(path):
 
     def local(el):
         return el.tag.rsplit("}", 1)[-1]
+
+    def w_attr(el, name):
+        return el.attrib.get(W + name) or el.attrib.get(name) or el.attrib.get("w:" + name)
 
     def inline(el):
         out = []
@@ -138,7 +145,24 @@ def extract_text_docx(path):
                 out.append(inline(c))
         return "".join(out)
 
-    def blocks(parent, out):
+    def cell_meta(tc):
+        span, v_merge = 1, None
+        for child in tc:
+            if local(child) != "tcPr":
+                continue
+            for p in child:
+                pt = local(p)
+                if pt == "gridSpan":
+                    try:
+                        span = max(1, int(w_attr(p, "val") or "1"))
+                    except ValueError:
+                        span = 1
+                if pt == "vMerge":
+                    v_merge = w_attr(p, "val") or "continue"
+        return span, v_merge
+
+    def blocks(parent, out, depth=0):
+        """depth>0: всередині клітинки. Вкладена tbl стискається в один рядок [tbl] … ‖ …"""
         for c in parent:
             t = local(c)
             if t == "p":
@@ -146,26 +170,47 @@ def extract_text_docx(path):
                 if line:
                     out.append(line)
             elif t == "tbl":
+                col_carry = {}
+                nested_rows = []
                 for tr in c:
                     if local(tr) != "tr":
                         continue
                     cols = []
+                    grid_col = 0
                     for tc in tr:
                         if local(tc) != "tc":
                             continue
+                        span, v_merge = cell_meta(tc)
                         sub = []
-                        blocks(tc, sub)
+                        blocks(tc, sub, depth + 1)
                         cell = re.sub(r"\s+", " ", " ".join(sub)).strip()
-                        if cell:
-                            cols.append(cell)
+                        if v_merge == "continue":
+                            cell = col_carry.get(grid_col, "")
+                        elif v_merge == "restart" or (v_merge is None and cell):
+                            if cell:
+                                col_carry[grid_col] = cell
+                        elif not cell and grid_col in col_carry and v_merge:
+                            cell = col_carry[grid_col]
+                        cols.append(cell)
+                        for _ in range(1, span):
+                            cols.append("")
+                            grid_col += 1
+                        grid_col += 1
+                    while cols and not cols[-1]:
+                        cols.pop()
                     if cols:
-                        out.append(" | ".join(cols))
+                        nested_rows.append(" | ".join(cols))
+                if depth > 0:
+                    if nested_rows:
+                        out.append("[tbl] " + " ‖ ".join(nested_rows))
+                else:
+                    out.extend(nested_rows)
             elif t in ("sdt", "sdtContent", "customXml", "ins", "smartTag", "AlternateContent", "Choice", "txbxContent"):
-                blocks(c, out)
+                blocks(c, out, depth)
 
     body = root.find(W + "body")
     out = []
-    blocks(body if body is not None else root, out)
+    blocks(body if body is not None else root, out, 0)
     return "\n".join(out)
 
 
@@ -385,7 +430,7 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             (["Бузько-Дніпровсько-Лиманський канал", "БДЛК"], "Бузько-Дніпровсько-Лиманський канал", "canal", "II. БДЛК та ХМК"),
             (["Херсонський морський канал", "ХМК"], "Херсонський морський канал", "canal", "II. БДЛК та ХМК"),
             (["п. Миколаїв", "порт Миколаїв"], "Морський порт Миколаїв", "port", "II. БДЛК та ХМК"),
-            (["СМП Ольвія", "СМП «Ольвія»", "Октябрськ"], "СМП «Ольвія»", "port", "II. БДЛК та ХМК"),
+            (["СМП Ольвія (Октябрськ)", "СМП «Ольвія» (Октябрськ)", "Ольвія (Октябрськ)", "СМП Ольвія", "СМП «Ольвія»", "Октябрськ"], "СМП «Ольвія»", "port", "II. БДЛК та ХМК"),
             (["п. Херсон", "порт Херсон"], "Морський порт Херсон", "port", "II. БДЛК та ХМК"),
             (["п. Білгород - Дністровський", "п. Білгород-Дністровський"], "Морський порт Білгород-Дністровський", "port", "IV. ПЗЧМ"),
             (["п. Чорноморськ", "порт Чорноморськ"], "Морський порт Чорноморськ", "port", "IV. ПЗЧМ"),
@@ -400,18 +445,30 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
             key_rx = "|".join(re.escape(k).replace(r"\ ", r"\s*") for k in keys)
             if not re.search(key_rx, clean, re.I):
                 continue
-            m = re.search(f"(?:{key_rx})" + r"(.{0,4000})", clean, re.I)
+            m = re.search(f"(?:{key_rx})" + r"(.{0,5000})", clean, re.I)
             seg = (m.group(0) if m else keys[0])
-            # Обрізати сегмент до наступного порту/каналу, щоб не змішувати дані
-            next_port = re.search(
-                r"(?=\s*(?:п\.\s*(?:Рені|Ізмаїл|Усть|Миколаїв|Херсон|Білгород|Чорноморськ|Одеса|Південний|Скадовськ|Маріуполь|Бердянськ)|"
-                r"СМП\s+Ольвія|Канал\s+гирло|Бузько-Дніпровсько|Херсонський\s+морський\s+канал|БДЛК\s*:|ХМК\s*:|"
-                r"ІІІ\.|IV\.|Диспетчер))",
-                seg[20:] if len(seg) > 20 else "",
-                re.I,
-            )
+            # Обрізати сегмент до наступного порту/каналу, щоб не змішувати дані.
+            # Для Ольвії не ріжемо на повторному «СМП Ольвія:» (статус у тій же комірці),
+            # а лише на наступному об'єкті (п. Херсон / IV. / …).
+            is_olvia = "Ольвія" in name or "Октябрськ" in name
+            if is_olvia:
+                next_port = re.search(
+                    r"(?=\s*(?:п\.\s*(?:Херсон|Білгород|Чорноморськ|Одеса|Південний|Скадовськ|Маріуполь|Бердянськ)|"
+                    r"ІІІ\.|IV\.|Диспетчер))",
+                    seg[30:] if len(seg) > 30 else "",
+                    re.I,
+                )
+            else:
+                next_port = re.search(
+                    r"(?=\s*(?:п\.\s*(?:Рені|Ізмаїл|Усть|Миколаїв|Херсон|Білгород|Чорноморськ|Одеса|Південний|Скадовськ|Маріуполь|Бердянськ)|"
+                    r"СМП\s+Ольвія|Октябрськ|Канал\s+гирло|Бузько-Дніпровсько|Херсонський\s+морський\s+канал|БДЛК\s*:|ХМК\s*:|"
+                    r"ІІІ\.|IV\.|Диспетчер))",
+                    seg[20:] if len(seg) > 20 else "",
+                    re.I,
+                )
             if next_port:
-                seg = seg[: 20 + next_port.start()]
+                cut_at = (30 if is_olvia else 20) + next_port.start()
+                seg = seg[:cut_at]
 
             wl = re.search(r"Рівень\s+води\s*=?\s*([+-]?\s*\d+(?:\s+\d+)*(?:[.,]\d+)?(?:\s*\([+-]?\s*\d+\))?)", seg, re.I)
             ice = re.search(
@@ -440,13 +497,22 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
                     vessels.append(vm.group(1))
             note = None
             note_m = re.search(
-                r"(?:На\s+виконання|фінансов(?:ого|ий)\s+план|ДК\s*021\s*:\s*2015|доручень\s+ДП|"
-                r"витрати\s+на\s+закупівлю|льодового\s+класу|Заходи\s*:|Примітк[аи]\s*:|"
+                r"(?:На\s+виконання\s+окремих\s+доручень|На\s+виконання|філією\s*[«\"]?Ольвія[»\"]?|"
+                r"службовими\s+листами|доопрацьований\s+проєкт|фінансов(?:ого|ий)\s+план|"
+                r"ДК\s*021\s*:?\s*2015|доручень\s+ДП|витрати\s+на\s+закупівлю|льодового\s+класу|"
+                r"Послуги\s+з\s+обслуговування\s+водних|Заходи\s*:|Примітк[аи]\s*:|"
                 r"У\s+зв['’ʼ]?язку|Запланован|Потребує)[\s\S]*",
                 seg, re.I,
             )
             if note_m:
-                note = re.sub(r"\s+", " ", note_m.group(0)).strip(" |;")
+                note = re.sub(r"\s+", " ", note_m.group(0))
+                # не обрізати на «Порт не працює» / «СМП Ольвія:» — лише наступний об'єкт
+                note = re.sub(
+                    r"\s*(?:п\.\s*(?:Херсон|Білгород|Чорноморськ|Одеса|Південний|Скадовськ|Маріуполь)|IV\.|ІІІ\.|Диспетчер)[\s\S]*$",
+                    "",
+                    note,
+                    flags=re.I,
+                ).strip(" |;")
             elif not vessels and "|" in seg:
                 tail = seg.rsplit("|", 1)[-1].strip(" |;")
                 if len(tail) >= 20 and not re.search(
@@ -706,21 +772,26 @@ def parse_report_text(text, filename, enterprise_hint="auto"):
 
 
 def resolve_ice_number(parsed_num, file_num, prev_num):
-    """Послідовна нумерація Л-1, Л-2, Л-3 …: номер з документа/імені файлу звіряється з попереднім бюлетенем."""
-    if prev_num is not None:
+    """Нумерація Л-1, Л-2, …: пріоритет — ім'я файлу, далі документ.
+    Примусова послідовність лише для явних помилок шаблону (номер ≤ попереднього
+    або «Л – 12» замість «Л – 2»). Великі розриви (Л-12 → Л-16) зберігаємо."""
+    if file_num is not None:
+        # Ім'я файлу («Льодова Л-16 на …») — найнадійніше; довіряємо йому завжди
+        return file_num
+    if parsed_num is not None:
+        if prev_num is None:
+            return parsed_num
         exp = prev_num + 1
         if parsed_num == exp:
             return parsed_num
-        if file_num == exp:
-            return file_num
-        if parsed_num is not None and 0 < parsed_num - prev_num <= 3:
-            return parsed_num
-        if file_num is not None and 0 < file_num - prev_num <= 3:
-            return file_num
-        return exp
-    if parsed_num is not None and file_num is not None and parsed_num != file_num:
-        return file_num
-    return parsed_num if parsed_num is not None else file_num
+        # Повтор того самого номера (шаблон не оновили) → наступний послідовний
+        if parsed_num <= prev_num:
+            return exp
+        # Класична друкарська помилка: «Л – 12» замість «Л – 2» при prev < 10
+        if prev_num < 10 and parsed_num >= 10 and (parsed_num % 10) == (exp % 10) and (parsed_num // 10) == 1:
+            return exp
+        return parsed_num
+    return (prev_num + 1) if prev_num is not None else None
 
 
 def renumber_ice_bulletin(parsed, filename, ent_id):
